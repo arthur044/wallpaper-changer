@@ -270,3 +270,60 @@ def test_on_linux_always_on_top_is_explained_not_offered(app, monkeypatch):
     assert window._lyrics_on_top is None
     assert any("can't stay behind" in label.text() for label in window.findChildren(QLabel))
     assert (lyrics.visible, lyrics.locked, lyrics.on_top) == (True, True, False)
+
+
+class _Mascot:
+    def __init__(self):
+        self.visible = self.locked = False
+        self.resets = 0
+
+    def toggle_mascot(self):
+        self.visible = not self.visible
+
+    def is_mascot_visible(self):
+        return self.visible
+
+    def toggle_mascot_locked(self):
+        self.locked = not self.locked
+
+    def is_mascot_locked(self):
+        return self.locked
+
+    def reset_mascot_position(self):
+        self.resets += 1
+
+
+def test_the_mascot_controls_drive_it_and_show_its_state(app):
+    settings = Settings()
+    style = StyleActions(settings, lambda s: None, lambda: None)
+    mascot = _Mascot()
+    window = SettingsWindow(settings, style, _Lyrics(), _App().commands(), mascot=mascot)
+
+    window._mascot_show.click()
+    window._mascot_locked.click()
+    _button(window, "Reset mascot position").click()
+
+    assert mascot.visible and mascot.locked and mascot.resets == 1
+    mascot.visible = False  # changed elsewhere (the tray)
+    window.refresh()
+    assert not window._mascot_show.isChecked()
+
+
+def test_without_a_mascot_there_is_no_mascot_box(app):
+    window, *_ = _window(app)
+    assert not any(b.text() == "Reset mascot position" for b in window.findChildren(QPushButton))
+
+
+def test_a_short_window_scrolls_instead_of_squeezing_the_rows(app):
+    from PySide6.QtWidgets import QScrollArea
+
+    window, *_ = _window(app)
+    window.resize(400, 200)
+    window.show()
+    app.processEvents()
+
+    scroll = window.findChild(QScrollArea)
+    assert scroll is not None and scroll.verticalScrollBar().maximum() > 0
+    radio = window._backgrounds["solid"]
+    assert radio.height() >= radio.sizeHint().height()
+    window.hide()

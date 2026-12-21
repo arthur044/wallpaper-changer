@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 import threading
+import time
 from typing import Callable, List, Optional, Tuple
 
 from PySide6.QtCore import QEasingCurve, QObject, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
@@ -14,6 +15,7 @@ from src.lyrics.slot import LyricsSlot
 from src.lyrics_widget.colors import DEFAULT_BACKGROUND, TintHolder, widget_background
 from src.lyrics_widget.controller import FetchRequest, LyricsWidgetController
 from src.lyrics_widget.geometry import DEFAULT_SIZE, default_position, edges_at, hide_for_full_screen, restore_rect
+from src.lyrics_widget.hyprland_window import MASCOT_RULE_GLOBAL, MASCOT_RULE_NAME, MASCOT_TITLE
 from src.lyrics_widget.hyprland_window import TITLE as HYPRLAND_TITLE
 from src.lyrics_widget.hyprland_window import HyprlandWidgetWindow
 from src.lyrics_widget.view_model import (
@@ -29,6 +31,7 @@ from src.lyrics_widget.view_model import (
     scroll_for_progress,
     scroll_to_line,
 )
+from src.mascot.model import bubble_colors, clamp_scale, mascot_view
 from src.os_integration.fullscreen import notification_state
 from src.os_integration.window_layer import set_window_layer
 
@@ -111,15 +114,23 @@ def window_flags(locked: bool, on_top: bool) -> Qt.WindowFlags:
     return flags
 
 
-def _hyprland_if_running(app) -> Optional[HyprlandWidgetWindow]:
-    """Hyprland on Wayland: Qt talks Wayland and HYPRLAND_INSTANCE_SIGNATURE says whose."""
+def _hyprland_if_running(app, **window) -> Optional[HyprlandWidgetWindow]:
+    """Hyprland on Wayland: Qt talks Wayland and HYPRLAND_INSTANCE_SIGNATURE says whose.
+    [window]: HyprlandWidgetWindow's title and rule, for a window other than the widget."""
     if sys.platform == "win32" or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
         return None
     if app.platformName() != "wayland":
         # XWayland (QT_QPA_PLATFORM=xcb) or offscreen: Hyprland's rules aren't set.
-        logger.info("Hyprland with Qt on %s: the lyrics widget's place is not managed", app.platformName())
+        logger.info("Hyprland with Qt on %s: the windows' places are not managed", app.platformName())
         return None
-    return HyprlandWidgetWindow()
+    return HyprlandWidgetWindow(**window)
+
+
+def _mascot_hyprland_if_running(app) -> Optional[HyprlandWidgetWindow]:
+    return _hyprland_if_running(
+        app, title=MASCOT_TITLE, rule_name=MASCOT_RULE_NAME, rule_global=MASCOT_RULE_GLOBAL, label="Mascot",
+        see_through=True,
+    )
 
 
 class LyricsWindow(QWidget):
@@ -409,6 +420,9 @@ class _Bridge(QObject):
     quit_requested = Signal()
     lyrics_ready = Signal(str, object)
     lyrics_failed = Signal(str)
+    mascot_visibility_requested = Signal(bool)
+    mascot_layer_requested = Signal()
+    mascot_reset_requested = Signal()
 
 
 LyricsSource = Callable[[LyricsQuery], Lyrics]
@@ -433,6 +447,7 @@ class QtHost:
         lyrics_source: Optional[LyricsSource] = None,
         tint: Optional[TintHolder] = None,
         hyprland: Optional[HyprlandWidgetWindow] = None,
+        mascot_hyprland: Optional[HyprlandWidgetWindow] = None,
     ) -> None:
         self._app = QApplication.instance() or QApplication([])
         # On Hyprland the compositor places the widget; None elsewhere (and in
@@ -454,6 +469,16 @@ class QtHost:
         self._on_top = self._settings.lyrics_widget_on_top
         self._full_screen = False
         self._ticks = 0
+        # The mascot: a second window fed by the same ticks and lookups, so
+        # LRCLIB is asked once per track whichever of the two is on.
+        self._mascot_hyprland = mascot_hyprland if mascot_hyprland is not None else _mascot_hyprland_if_running(self._app)
+        self._mascot = None  # MascotWindow, built on first show
+        self._mascot_visible = self._settings.mascot_enabled
+        self._mascot_locked = self._settings.mascot_locked
+        self._mascot_full_screen = False
+        self._mascot_ticks = 0
+        self._mascot_rect: Optional[Tuple[int, int, int, int]] = None
+        self._mascot_seen: Optional[Tuple[int, int, int, int]] = None
         self._tint = tint
         self._watcher = None
         self._controller = LyricsWidgetController(has_source=False)
@@ -469,10 +494,15 @@ class QtHost:
         self._bridge.quit_requested.connect(self._app.quit)
         self._bridge.lyrics_ready.connect(self._on_lyrics)
         self._bridge.lyrics_failed.connect(self._on_failure)
+        self._bridge.mascot_visibility_requested.connect(self._apply_mascot_visibility)
+        self._bridge.mascot_layer_requested.connect(self._apply_mascot_layer)
+        self._bridge.mascot_reset_requested.connect(self._reset_mascot_position)
         self._app.screenRemoved.connect(self._on_screen_removed)
         if self._hyprland is not None:
             # No rule left behind in the user's Hyprland after Exit or Restart.
             self._app.aboutToQuit.connect(self._hyprland.remove_rule)
+        if self._mascot_hyprland is not None:
+            self._app.aboutToQuit.connect(self._mascot_hyprland.remove_rule)
 
     def attach_smtc(self, watcher) -> None:
         """The track and position come from SMTC; without it (use_smtc off)
@@ -513,6 +543,30 @@ class QtHost:
     def reset_position(self) -> None:
         self._bridge.reset_requested.emit()
 
+    # The mascot (tray and settings window, any thread).
+
+    def is_mascot_visible(self) -> bool:
+        with self._lock:
+            return self._mascot_visible
+
+    def is_mascot_locked(self) -> bool:
+        with self._lock:
+            return self._mascot_locked
+
+    def toggle_mascot(self) -> None:
+        with self._lock:
+            self._mascot_visible = not self._mascot_visible
+            visible = self._mascot_visible
+        self._bridge.mascot_visibility_requested.emit(visible)
+
+    def toggle_mascot_locked(self) -> None:
+        with self._lock:
+            self._mascot_locked = not self._mascot_locked
+        self._bridge.mascot_layer_requested.emit()
+
+    def reset_mascot_position(self) -> None:
+        self._bridge.mascot_reset_requested.emit()
+
     def attach_settings_window(self, factory: Callable[[], QWidget]) -> None:
         """How to build the settings window; it is built on first use, on the
         Qt thread. Call before exec()."""
@@ -547,6 +601,8 @@ class QtHost:
     def exec(self) -> int:
         if self.is_widget_visible():  # left on last time
             self._apply_visibility(True)
+        if self.is_mascot_visible():
+            self._apply_mascot_visibility(True)
         return self._app.exec()
 
     def _persist(self) -> None:
@@ -557,14 +613,22 @@ class QtHost:
             self._settings.lyrics_widget_enabled = visible
             self._persist()
         if not visible:
-            # Off: no ticks, so no lookups either.
-            self._timer.stop()
             if self._window is not None:
                 self._window.hide()
+            self._sync_timer()
             return
         self._ensure_window()
-        self._timer.start()
+        self._sync_timer()
         self._tick()
+
+    def _sync_timer(self) -> None:
+        """Ticks run while the widget or the mascot is on. Both off: no ticks,
+        so no lookups either."""
+        if self._settings.lyrics_widget_enabled or self._settings.mascot_enabled:
+            if not self._timer.isActive():
+                self._timer.start()
+        else:
+            self._timer.stop()
 
     def _show_settings(self) -> None:
         if self._settings_factory is None:
@@ -647,6 +711,7 @@ class QtHost:
     def _on_screen_removed(self, _screen) -> None:
         # Its monitor may be the one gone: the saved spot or the default.
         self._place_window()
+        self._place_mascot()
 
     def _tick(self) -> None:
         watcher = self._watcher
@@ -655,8 +720,13 @@ class QtHost:
         view, request = self._controller.tick(snapshot, timeline)
         if request is not None:
             self._start_lookup(request)
+        self._tick_widget(view)
+        self._tick_mascot(view)
+
+    def _tick_widget(self, view: View) -> None:
         window = self._window
-        if window is None:
+        # Ticks also run for the mascot alone: the widget stays hidden then.
+        if window is None or not self._settings.lyrics_widget_enabled:
             return
         if self._ticks % _FULL_SCREEN_CHECK_TICKS == 0:
             if self._hyprland is not None:
@@ -674,6 +744,133 @@ class QtHost:
             window.hide()
         elif not window.isVisible():
             window.show()
+
+    # --- the mascot (Qt thread) ------------------------------------------------
+
+    def _tick_mascot(self, view: View) -> None:
+        mascot = self._mascot
+        if mascot is None or not self._settings.mascot_enabled:
+            return
+        if self._mascot_ticks % _FULL_SCREEN_CHECK_TICKS == 0:
+            if self._mascot_hyprland is not None:
+                self._mascot_full_screen = self._mascot_hyprland.full_screen_active()
+                if mascot.isVisible():
+                    self._follow_mascot_moves()
+            else:
+                # Always on top: it would cover a game or a video.
+                self._mascot_full_screen = hide_for_full_screen(True, notification_state())
+        self._mascot_ticks += 1
+        state = mascot_view(view, time.monotonic())
+        mascot.set_state(state, bubble_colors(self._tint.get() if self._tint is not None else None))
+        if not state.visible or self._mascot_full_screen:
+            mascot.hide()
+        elif not mascot.isVisible():
+            mascot.show()
+
+    def _apply_mascot_visibility(self, visible: bool) -> None:
+        if self._settings.mascot_enabled != visible:
+            self._settings.mascot_enabled = visible
+            self._persist()
+        if not visible:
+            if self._mascot is not None:
+                self._mascot.hide()
+            self._sync_timer()
+            return
+        self._ensure_mascot()
+        self._sync_timer()
+        self._tick()
+
+    def _ensure_mascot(self):
+        if self._mascot is None:
+            from src.mascot.window import MascotWindow  # it builds on this module
+
+            before_show = self._before_mascot_show if self._mascot_hyprland is not None else None
+            self._mascot = MascotWindow(
+                clamp_scale(self._settings.mascot_scale), on_user_moved=self._save_mascot_geometry, before_show=before_show
+            )
+            self._mascot.apply_layer(self.is_mascot_locked())
+            self._place_mascot()
+        return self._mascot
+
+    def _apply_mascot_layer(self) -> None:
+        locked = self.is_mascot_locked()
+        self._settings.mascot_locked = locked
+        self._persist()
+        if self._mascot is not None:
+            self._mascot.apply_layer(locked)
+
+    def _place_mascot(self) -> None:
+        mascot = self._mascot
+        if mascot is None:
+            return
+        mascot.cancel_user_move()
+        saved = self._settings.mascot_geometry
+        if saved:
+            # The size comes from the scale, not from what was saved.
+            saved = {"monitor": saved["monitor"], "rect": saved["rect"][:2] + [mascot.width(), mascot.height()]}
+        rect = restore_rect(saved, self._screens())
+        if rect is not None:
+            mascot.move(rect[0], rect[1])
+        else:
+            mascot.move_to_default_position()
+        self._mascot_placed()
+
+    def _save_mascot_geometry(self) -> None:
+        mascot = self._mascot
+        if mascot is None or mascot.screen() is None:
+            return
+        geometry = mascot.geometry()
+        self._settings.mascot_geometry = {
+            "monitor": screen_key(mascot.screen()),
+            "rect": [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
+        }
+        self._persist()
+
+    def _reset_mascot_position(self) -> None:
+        self._settings.mascot_geometry = None
+        self._persist()
+        if self._mascot is not None:
+            self._mascot.cancel_user_move()
+            self._mascot.move_to_default_position()
+            self._mascot_placed()
+            if self._mascot_hyprland is not None and self._mascot.isVisible():
+                self._mascot_hyprland.move_resize(self._mascot_rect)
+
+    def _mascot_placed(self) -> None:
+        if self._mascot_hyprland is not None and self._mascot is not None:
+            geometry = self._mascot.geometry()
+            self._mascot_rect = (geometry.x(), geometry.y(), geometry.width(), geometry.height())
+            self._mascot_seen = None
+
+    def _before_mascot_show(self) -> None:
+        if self._mascot_rect is None:
+            self._mascot_placed()
+        rect = self._mascot_rect
+        screen = self._screen_at(rect) if rect is not None else None
+        if rect is None or screen is None:
+            return
+        origin = screen.geometry().topLeft()
+        self._mascot_hyprland.before_show(rect, screen.name(), (origin.x(), origin.y()))
+
+    def _follow_mascot_moves(self) -> None:
+        """A drag on Hyprland isn't seen by Qt: a new place held for a second is saved."""
+        found = self._mascot_hyprland.window_rect()
+        if found is None:
+            return
+        rect, monitor_id = found
+        if rect == self._mascot_rect:
+            self._mascot_seen = None
+            return
+        if rect != self._mascot_seen:
+            self._mascot_seen = rect
+            return
+        self._mascot_rect, self._mascot_seen = rect, None
+        name = self._mascot_hyprland.monitor_name(monitor_id)
+        screen = next((s for s in self._app.screens() if s.name() == name), None) or self._screen_at(rect)
+        if screen is None:
+            return
+        self._settings.mascot_geometry = {"monitor": screen_key(screen), "rect": list(rect)}
+        self._persist()
 
     # --- Hyprland (Qt thread) -------------------------------------------------
 

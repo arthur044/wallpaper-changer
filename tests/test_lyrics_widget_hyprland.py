@@ -290,3 +290,68 @@ def test_a_socket_that_fails_reads_as_nothing():
     window = hw.HyprlandWidgetWindow(query=broken)
 
     assert window.window_rect() is None and window.full_screen_active() is False
+
+
+
+def test_the_mascot_window_has_its_own_title_and_rule():
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout="ok", stderr="")
+
+    window = hw.HyprlandWidgetWindow(
+        run=run, title=hw.MASCOT_TITLE, rule_name=hw.MASCOT_RULE_NAME, rule_global=hw.MASCOT_RULE_GLOBAL
+    )
+    window.before_show((10, 20, 30, 40), "DP-1", (0, 0))
+    window.move_resize((10, 20, 30, 40))
+    window.remove_rule()
+
+    rule, move, remove = (args[-1] for args in calls if args[1] == "eval")
+    assert hw.MASCOT_RULE_GLOBAL in rule and hw.MASCOT_TITLE in rule and hw.TITLE not in rule
+    assert hw._RULE_GLOBAL not in rule
+    assert hw.MASCOT_TITLE in move
+    assert remove == hw.remove_rule_lua(hw.MASCOT_RULE_GLOBAL)
+
+
+def test_the_mascot_is_told_apart_from_the_widget_in_the_clients():
+    clients = [
+        {"title": hw.TITLE, "pid": 42, "at": [1, 1], "size": [5, 5], "monitor": 0},
+        {"title": hw.MASCOT_TITLE, "pid": 42, "at": [24, 700], "size": [372, 274], "monitor": 0},
+    ]
+    window = hw.HyprlandWidgetWindow(pid=42, query=lambda what: json.dumps(clients), title=hw.MASCOT_TITLE)
+    assert window.window_rect() == ((24, 700, 372, 274), 0)
+
+
+def test_the_rule_refuses_fullscreen_and_maximize():
+    """Regression: a fullscreen keybinding on the (transparent) mascot covered
+    the screen and could not be undone."""
+    lua = hw.rule_lua((0, 0, 10, 10), "DP-1", (0, 0), title=hw.MASCOT_TITLE)
+    assert 'suppress_event = "fullscreen maximize fullscreenoutput"' in lua
+
+
+def test_the_hyprbars_title_bar_is_turned_off_only_when_the_plugin_is_loaded():
+    """Regression: Omarchy's hyprbars put a title bar with buttons on the mascot."""
+    plugins = []
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        stdout = json.dumps(plugins) if args[1:3] == ["plugin", "list"] else "ok"
+        return subprocess.CompletedProcess(args, 0, stdout=stdout, stderr="")
+
+    window = hw.HyprlandWidgetWindow(run=run, title=hw.MASCOT_TITLE)
+    window.before_show((0, 0, 10, 10), "DP-1", (0, 0))
+    assert "hyprbars" not in calls[-1][-1]
+
+    plugins.append({"name": "hyprbars", "author": "someone"})
+    window.before_show((0, 0, 10, 10), "DP-1", (0, 0))
+    assert '["hyprbars:no_bar"] = true' in calls[-1][-1]
+
+
+def test_only_the_see_through_window_turns_off_blur_dim_and_opacity():
+    """Regression: Hyprland's blur drew a frosted square behind the mascot."""
+    clear = hw.rule_lua((0, 0, 10, 10), "DP-1", (0, 0), title=hw.MASCOT_TITLE, see_through=True)
+    widget = hw.rule_lua((0, 0, 10, 10), "DP-1", (0, 0))
+    for field in ("no_blur = true", "no_dim = true", 'opacity = "1.0 override 1.0 override"'):
+        assert field in clear and field not in widget

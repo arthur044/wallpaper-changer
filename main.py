@@ -130,7 +130,7 @@ def _run_app(settings) -> int:
     qt_host.attach_smtc(smtc_watcher)
     style = StyleActions(settings, save_settings, app_state.force_sync_event.set)
     # Built on first open, on the Qt thread; the tray exists by then.
-    qt_host.attach_settings_window(lambda: SettingsWindow(settings, style, qt_host, tray.commands()))
+    qt_host.attach_settings_window(lambda: SettingsWindow(settings, style, qt_host, tray.commands(), mascot=qt_host))
 
     try:
         client = _build_client(settings)
@@ -213,6 +213,7 @@ def _run_app(settings) -> int:
         updater=None if frozen.is_frozen() else Updater(app_version.app_dir()),
         on_open_settings=qt_host.open_settings,
         icon_factory=tray_icon_factory,
+        mascot=qt_host,
     )
     tray_thread = qt_host.run_tray_in_thread(tray.run)
     qt_host.exec()  # blocks until Exit or Restart ends the tray loop
