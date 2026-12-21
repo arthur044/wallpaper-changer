@@ -13,11 +13,17 @@ from src.mascot.sprite import Frame
 SYMBOLS = ("♪", "🎸", "♫", "🥁", "🎶", "🎵")
 SYMBOLS_SHOWN = 3
 SYMBOL_SECONDS = 1.5
-# The mouth opens and shuts this often while a line lasts.
+# Singing cycles through these frames while a lyric line lasts.
 TALK_FRAME_SECONDS = 0.2
-# At rest the knight blinks for BLINK_SECONDS every BLINK_EVERY_SECONDS.
+TALK_FRAMES = (Frame.TALK_OPEN, Frame.TALK_SHUT, Frame.TALK_WIDE, Frame.TALK_MID)
+# At rest Zoro breathes, blinks periodically, and flashes a blade glint.
+BREATHE_SECONDS = 0.9
 BLINK_EVERY_SECONDS = 3.2
 BLINK_SECONDS = 0.15
+GLINT_EVERY_SECONDS = 4.5
+GLINT_OFFSET_SECONDS = 1.6
+GLINT_SECONDS = 0.25
+IDLE_FRAMES = (Frame.IDLE, Frame.IDLE_BREATHE, Frame.BLINK, Frame.IDLE_GLINT)
 
 # The bubble's text must keep WCAG AA contrast on the album's color.
 MIN_CONTRAST = 4.5
@@ -56,11 +62,16 @@ def symbols_at(now: float) -> str:
 
 
 def idle_frame(now: float) -> Frame:
-    return Frame.BLINK if now % BLINK_EVERY_SECONDS < BLINK_SECONDS else Frame.IDLE
+    if now % BLINK_EVERY_SECONDS < BLINK_SECONDS:
+        return Frame.BLINK
+    if (now + GLINT_OFFSET_SECONDS) % GLINT_EVERY_SECONDS < GLINT_SECONDS:
+        return Frame.IDLE_GLINT
+    return Frame.IDLE_BREATHE if int(now / BREATHE_SECONDS) % 2 == 1 else Frame.IDLE
 
 
 def talk_frame(now: float) -> Frame:
-    return Frame.TALK_OPEN if int(now / TALK_FRAME_SECONDS) % 2 == 0 else Frame.TALK_SHUT
+    index = int(now / TALK_FRAME_SECONDS) % len(TALK_FRAMES)
+    return TALK_FRAMES[index]
 
 
 def mascot_view(view: View, now: float) -> MascotView:

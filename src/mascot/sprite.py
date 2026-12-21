@@ -1,90 +1,361 @@
-"""The mascot's built-in sprite: "Sabre", an original pixel-art knight (steel
-helm with a visor, amber scarf, navy tunic, one straight sword). Drawn here as
-character grids, so the repo carries no image file and the exe needs no data
-file. Pure Python: the Qt side turns each frame into an image."""
+"""The mascot's built-in sprite: Roronoa Zoro (One Piece, post-timeskip)
+hand-crafted compact 32x36 pixel art inspired by the reference sheet
+(mint marimo hair, teal-green coat, black arm bandana, red obi with loose
+tail, scarred left eye, chest scar, Wado/Sandai/Shusui katanas, cyan blade
+glint, singing mouths, and outlined music notes). Stored as pure-Python
+character grids so the repo carries no image file and needs no data file."""
 
 from enum import Enum
 from typing import Dict, List, Optional, Tuple
 
 RGBA = Tuple[int, int, int, int]
 
-WIDTH = 20
-HEIGHT = 24
+WIDTH = 32
+HEIGHT = 36
 
 PALETTE: Dict[str, Optional[RGBA]] = {
     ".": None,  # transparent
-    "K": (27, 27, 36, 255),  # outline
-    "W": (216, 222, 230, 255),  # steel, lit
-    "S": (154, 164, 177, 255),  # steel
-    "s": (107, 116, 128, 255),  # steel, shaded
-    "V": (34, 37, 43, 255),  # visor slit
-    "E": (127, 227, 255, 255),  # eye glint
-    "F": (231, 180, 140, 255),  # skin
-    "f": (196, 141, 102, 255),  # skin, shaded
-    "M": (90, 42, 42, 255),  # mouth
-    "A": (242, 165, 58, 255),  # scarf
-    "a": (194, 122, 28, 255),  # scarf, shaded
-    "N": (43, 58, 103, 255),  # tunic
-    "n": (29, 39, 72, 255),  # tunic, shaded
-    "B": (107, 74, 43, 255),  # belt
-    "Y": (230, 196, 80, 255),  # buckle
-    "G": (233, 238, 243, 255),  # blade
-    "g": (174, 184, 194, 255),  # blade, shaded
-    "H": (138, 90, 43, 255),  # hilt
-    "D": (58, 42, 32, 255),  # boots
+    "K": (18, 20, 26, 255),  # outline
+    "H": (146, 238, 178, 255),  # mint marimo hair, lit
+    "h": (88, 194, 130, 255),  # mint marimo hair, mid
+    "d": (44, 122, 82, 255),  # mint marimo hair, shaded
+    "F": (244, 202, 160, 255),  # skin, lit
+    "f": (208, 152, 112, 255),  # skin, shaded
+    "c": (162, 74, 68, 255),  # scar (eye & chest)
+    "W": (248, 250, 250, 255),  # sclera / teeth / glint / Wado white
+    "s": (188, 194, 200, 255),  # Wado shade / steel edge
+    "G": (62, 138, 116, 255),  # teal-green coat, lit
+    "g": (34, 92, 80, 255),  # teal-green coat, mid
+    "z": (18, 52, 48, 255),  # teal-green coat, shaded
+    "R": (182, 56, 54, 255),  # red obi / Sandai Kitetsu, lit
+    "r": (120, 34, 36, 255),  # red obi / Sandai Kitetsu, shaded
+    "Y": (240, 194, 72, 255),  # gold tsuba / earrings
+    "B": (56, 68, 70, 255),  # boots / bandana / pants, lit
+    "b": (30, 36, 40, 255),  # boots / blade / bandana, shaded
+    "M": (86, 22, 32, 255),  # mouth dark
+    "P": (228, 96, 112, 255),  # tongue
+    "C": (112, 218, 255, 255),  # cyan glint accent
+    "N": (255, 224, 82, 255),  # music note, yellow
+    "n": (110, 238, 178, 255),  # music note, mint
 }
-
-# The knight at rest: mouth shut, eyes open.
-_BASE = (
-    "................K...",
-    "...............KGK..",
-    "......KKKKKK...KGK..",
-    ".....KWWSSSSK..KGK..",
-    "....KWSSSSSSsK.KGK..",
-    "....KSSSSSSSsK.KGK..",
-    "....KVVEVVEVVK.KgK..",
-    "....KSSSSSSSsK.KgK..",
-    "....KFFFFFFFfK.KgK..",
-    "....KFFFFMFFfK.KgK..",
-    ".....KFFFFFfK..KgK..",
-    "...KKAAAAAAAaKKKgK..",
-    "..KNAAaAAAAaaANKgK..",
-    "..KNNAAAAAAAaNKHHHK.",
-    ".KNNnNNNNNNNNnKFFK..",
-    ".KNnKNNNNNNNNKKFfK..",
-    ".KFfKBBBBYBBBBKHK...",
-    "..KKKNNNNNNNNnKKK...",
-    "....KNNNnKNNNnK.....",
-    "....KNNnK.KNNnK.....",
-    "....KNNnK.KNNnK.....",
-    "....KDDDK.KDDDK.....",
-    "...KDDDDK.KDDDDK....",
-    "...KKKKKK.KKKKKK....",
-)
 
 
 class Frame(Enum):
     IDLE = "idle"
+    IDLE_BREATHE = "idle_breathe"
     BLINK = "blink"
+    IDLE_GLINT = "idle_glint"
     TALK_OPEN = "talk_open"
     TALK_SHUT = "talk_shut"
+    TALK_WIDE = "talk_wide"
+    TALK_MID = "talk_mid"
 
-
-def _patched(rows, patches) -> Tuple[str, ...]:
-    grid = [list(row) for row in rows]
-    for (x, y), char in patches.items():
-        grid[y][x] = char
-    return tuple("".join(row) for row in grid)
-
-
-_EYES = {(7, 6): "V", (10, 6): "V"}  # the glints go dark
-_OPEN_MOUTH = {(8, 9): "M", (9, 9): "M", (10, 9): "M", (8, 10): "M", (9, 10): "M"}
 
 FRAMES: Dict[Frame, Tuple[str, ...]] = {
-    Frame.IDLE: _BASE,
-    Frame.BLINK: _patched(_BASE, _EYES),
-    Frame.TALK_SHUT: _BASE,
-    Frame.TALK_OPEN: _patched(_BASE, _OPEN_MOUTH),
+    Frame.IDLE: (
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "..........KHKHHHHHHHHKK.........",
+        "...K......KHHHHHHHHHHHhK........",
+        "..KWK...KKHHHHHHHHHHHHHK........",
+        "..KsbK.KhhhHHHhHHHhHHhhdK.......",
+        "...KsbK.KhhhHhhhHhhhhhhK........",
+        "...KsbKKdKhdhhdhhhdhhdhK........",
+        "....KsbKKKdddddhdddddddK........",
+        "....KsbK.KddKKFFFFcKfKK.........",
+        "....KsbK.KffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFFFFFcFfYK.........",
+        ".....KsbK.KfFKWWWKFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        "......KsbKGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KGsbggggFcFFFgggbbbK......",
+        "......KYYYYgggFFcFFggggzKbK.....",
+        ".......KFFfgggFFFcFgggFfKK......",
+        ".......KWbggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWKbBbKKKKKKKKKKbBbKK.......",
+        "....KKbBbK..........KbBbKK......",
+        "...KKbBbK...........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.IDLE_BREATHE: (
+        "................................",
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "..........KHKHHHHHHHHKK.........",
+        "...K......KHHHHHHHHHHHhK........",
+        "..KWK...KKHHHHHHHHHHHHHK........",
+        "..KsbK.KhhhHHHhHHHhHHhhdK.......",
+        "...KsbK.KhhhHhhhHhhhhhhK........",
+        "...KsbKKdKhdhhdhhhdhhdhK........",
+        "....KsbKKKdddddhdddddddK........",
+        "....KsbK.KddKKFFFFcKfKK.........",
+        "....KsbK.KffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFFFFFcFfYK.........",
+        ".....KsbK.KfFKWWWKFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        "......KsbKGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KGsbggggFcFFFgggbbbK......",
+        "......KYYYYgggFFcFFggggzKbK.....",
+        ".......KFFfgggFFFcFgggFfKK......",
+        ".......KWbggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWbBbbKKKKKKKKKKbbBbKK......",
+        "...KKbBbKK..........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.BLINK: (
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "..........KHKHHHHHHHHKK.........",
+        "...K......KHHHHHHHHHHHhK........",
+        "..KWK...KKHHHHHHHHHHHHHK........",
+        "..KsbK.KhhhHHHhHHHhHHhhdK.......",
+        "...KsbK.KhhhHhhhHhhhhhhK........",
+        "...KsbKKdKhdhhdhhhdhhdhK........",
+        "....KsbKKKdddddhdddddddK........",
+        "....KsbK.KddFFFFFFcKfKK.........",
+        "....KsbK.KffFKKKFFcFfK..........",
+        ".....KsbKKffFFFFfKcKfK..........",
+        ".....KsbK.KfFFFFFKcFfYK.........",
+        ".....KsbK.KfFFKKKFFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        "......KsbKGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KGsbggggFcFFFgggbbbK......",
+        "......KYYYYgggFFcFFggggzKbK.....",
+        ".......KFFfgggFFFcFgggFfKK......",
+        ".......KWbggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWKbBbKKKKKKKKKKbBbKK.......",
+        "....KKbBbK..........KbBbKK......",
+        "...KKbBbK...........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.IDLE_GLINT: (
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "...K......KHKHHHHHHHHKK.........",
+        "..KWK.....KHHHHHHHHHHHhK........",
+        "..KsbK..KKHHHHHHHHHHHHHK........",
+        "...KsbKKhhhHHHhHHHhHHhhdK.......",
+        "...KsCK.KhhhHhhhHhhhhhhK........",
+        "....KWbKdKhdhhdhhhdhhdhK........",
+        "...CWWWCKKdddddhdddddddK........",
+        "....KWbK.KddKKFFFFcKfKK.........",
+        ".....CsbKKffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFFFFKcFfYK.........",
+        "......KsbKKfFFKKKFFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        ".......KsbGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KYYYYgggFcFFFgggbbbK......",
+        "......KggKggggFFcFFggggzKbK.....",
+        ".......KWbfgggFFFcFgggFfKK......",
+        "........KKggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWKbBbKKKKKKKKKKbBbKK.......",
+        "....KKbBbK..........KbBbKK......",
+        "...KKbBbK...........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.TALK_OPEN: (
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "...K......KHKHHHHHHHHKK....KK...",
+        "..KWK.....KHHHHHHHHHHHhK..KNNK..",
+        "..KsbK..KKHHHHHHHHHHHHHK..KNKNK.",
+        "...KsbKKhhhHHHhHHHhHHhhdKKNNKK..",
+        "...KsbK.KhhhHhhhHhhhhhhK.KNNK...",
+        "....KsbKdKhdhhdhhhdhhdhK..KK....",
+        "....KsbKKKdddddhdddddddK........",
+        "....KsbK.KddKKFFFFcKfKK.........",
+        ".....KsbKKffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFWWWWcFfYK.........",
+        "......KsbKKfFFMPPMFFfYK.........",
+        "......KsbK.KfFFMMFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        ".......KsbGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KYYYYgggFcFFFgggbbbK......",
+        "......KggKggggFFcFFggggzKbK.....",
+        ".......KWbfgggFFFcFgggFfKK......",
+        "........KKggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWKbBbKKKKKKKKKKbBbKK.......",
+        "....KKbBbK..........KbBbKK......",
+        "...KKbBbK...........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.TALK_SHUT: (
+        "................................",
+        "................................",
+        "..............K..K..............",
+        "...........K.KHKKHKKK...........",
+        "..........KHKHHHHHHHHKK.........",
+        "...K......KHHHHHHHHHHHhK....KK..",
+        "..KWK...KKHHHHHHHHHHHHHK...KnnK.",
+        "..KsbK.KhhhHHHhHHHhHHhhdK..KnKnK",
+        "...KsbK.KhhhHhhhHhhhhhhK..KnnKK.",
+        "...KsbKKdKhdhhdhhhdhhdhK..KnnK..",
+        "....KsbKKKdddddhdddddddK...KK...",
+        "....KsbK.KddKKFFFFcKfKK.........",
+        "....KsbK.KffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFFFFKcFfYK.........",
+        ".....KsbK.KfFFKKKFFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        "......KsbKGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KGsbggggFcFFFgggbbbK......",
+        "......KYYYYgggFFcFFggggzKbK.....",
+        ".......KFFfgggFFFcFgggFfKK......",
+        ".......KWbggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWbBbbKKKKKKKKKKbbBbKK......",
+        "...KKbBbKK..........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.TALK_WIDE: (
+        "................................",
+        "..............K..K.........KKKK.",
+        "...........K.KHKKHKKK.....KNNNNK",
+        "...K......KHKHHHHHHHHKK...KNKKNK",
+        "..KWK.....KHHHHHHHHHHHhK..KNKKNK",
+        "..KsbK..KKHHHHHHHHHHHHHK.KNNKNNK",
+        "...KsbKKhhhHHHhHHHhHHhhdK.KK.KK.",
+        "...KsCK.KhhhHhhhHhhhhhhK........",
+        "....KWbKdKhdhhdhhhdhhdhK........",
+        "...CWWWCKKdddddhdddddddK........",
+        "....KWbK.KddKKFFFFcKfKK.........",
+        ".....CsbKKffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFWWWWWWFfYK.........",
+        "......KsbKKfFMPPPPMFfYK.........",
+        "......KsbK.KfFMPPMFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        ".......KsbGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KYYYYgggFcFFFgggbbbK......",
+        "......KggKggggFFcFFggggzKbK.....",
+        ".......KWbfgggFFFcFgggFfKK......",
+        "........KKggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWKbBbKKKKKKKKKKbBbKK.......",
+        "....KKbBbK..........KbBbKK......",
+        "...KKbBbK...........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
+    Frame.TALK_MID: (
+        "................................",
+        "................................",
+        "..............K..K.........KK...",
+        "...........K.KHKKHKKK.....KnnK..",
+        "...K......KHKHHHHHHHHKK...KnKnK.",
+        "..KWK.....KHHHHHHHHHHHhK.KnnKK..",
+        "..KsbK..KKHHHHHHHHHHHHHK.KnnK...",
+        "...KsbKKhhhHHHhHHHhHHhhdK.KK....",
+        "...KsbK.KhhhHhhhHhhhhhhK........",
+        "....KsbKdKhdhhdhhhdhhdhK........",
+        "....KsbKKKdddddhdddddddK........",
+        "....KsbK.KddKKFFFFcKfKK.........",
+        ".....KsbKKffFWKFFFcFfK..........",
+        ".....KsbKKffFWKFfKcKfK..........",
+        ".....KsbK.KfFFFWWFcFfYK.........",
+        "......KsbKKfFFMPPMFFfYK.........",
+        "......KsbK.KfFFFFFFFKK..........",
+        "......KsbKKKKKfFFFfKKK..........",
+        ".......KsbGGGgfFFFfGGGKK........",
+        ".......KsbggggcFFFFgggGgK.......",
+        "......KYYYYgggFcFFFgggbbbK......",
+        "......KggKggggFFcFFggggzKbK.....",
+        ".......KWbfgggFFFcFgggFfKK......",
+        "........KKggggfFFFfgggKK........",
+        ".......KKrRRrRRRRRrRRRK.........",
+        ".....KKrRKgrrrrrrrrrRgK.........",
+        "...KKrRKKGGGGgggggGGRrgK........",
+        "..KYRKKKgGGGGzgggzGGGRggK.......",
+        "...KK.KggGGGGggbbgGGGrgggK......",
+        "....KKWzzzGzzzbbbbzGzzzzzK......",
+        "...KYWbBbbKKKKKKKKKKbbBbKK......",
+        "...KKbBbKK..........KbBBBbK.....",
+        "..KbBBBbK...........KbBBBBbK....",
+        "..KbbbbbK...........KbbbbbbK....",
+        "...KKKKK.............KKKKKK.....",
+        "................................",
+    ),
 }
 
 

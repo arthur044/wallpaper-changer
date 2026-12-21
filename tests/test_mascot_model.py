@@ -30,9 +30,8 @@ def test_the_sprite_frames_are_full_grids_of_known_colors():
         assert set("".join(rows)) <= set(sprite.PALETTE)
 
 
-def test_talking_and_blinking_change_the_drawing():
-    assert sprite.FRAMES[Frame.TALK_OPEN] != sprite.FRAMES[Frame.TALK_SHUT]
-    assert sprite.FRAMES[Frame.BLINK] != sprite.FRAMES[Frame.IDLE]
+def test_animation_frames_are_all_distinct():
+    assert len({sprite.FRAMES[frame] for frame in Frame}) == len(Frame)
 
 
 def test_it_sings_the_current_line_until_the_next_one_starts():
@@ -41,13 +40,13 @@ def test_it_sings_the_current_line_until_the_next_one_starts():
     assert singing_line(view) == "a made-up first line"
     shown = mascot_view(view, now=10.0)
     assert shown.visible and shown.singing and shown.text == "a made-up first line"
-    assert shown.frame in (Frame.TALK_OPEN, Frame.TALK_SHUT)
+    assert shown.frame in model.TALK_FRAMES
 
 
 def test_the_mouth_moves_while_the_line_lasts():
     view = View(Phase.SYNCED, LINES, current=2)
     frames = {mascot_view(view, now=t / 10).frame for t in range(10)}
-    assert frames == {Frame.TALK_OPEN, Frame.TALK_SHUT}
+    assert frames == set(model.TALK_FRAMES)
 
 
 @pytest.mark.parametrize(
@@ -66,8 +65,14 @@ def test_the_mouth_moves_while_the_line_lasts():
 def test_without_a_line_to_sing_it_shows_music_symbols_and_rests(view):
     shown = mascot_view(view, now=0.5)
     assert shown.visible and not shown.singing
-    assert shown.frame in (Frame.IDLE, Frame.BLINK)
+    assert shown.frame in model.IDLE_FRAMES
     assert shown.text and all(part in SYMBOLS for part in shown.text.split(" "))
+
+
+def test_idle_animation_cycles_breathe_blink_and_glint():
+    view = View(Phase.INSTRUMENTAL)
+    frames = {mascot_view(view, now=t * 0.05).frame for t in range(200)}
+    assert frames == set(model.IDLE_FRAMES)
 
 
 def test_the_symbols_rotate():
