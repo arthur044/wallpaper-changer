@@ -451,3 +451,143 @@ def test_open_settings_without_a_window_does_nothing(host):
     threading.Thread(target=lambda: (host.open_settings(), host.request_quit())).start()
 
     _exec_with_watchdog(host)
+
+
+# --- the mascot ---------------------------------------------------------------
+
+
+def _mascot_host(settings=None, source=None):
+    calls = []
+
+    def lyrics_source(query):
+        calls.append(query)
+        return source(query) if source else NotFound()
+
+    host = QtHost(settings or Settings(), lyrics_source=lyrics_source)
+    return host, calls
+
+
+def test_the_mascot_alone_runs_the_ticks_and_the_widget_stays_hidden():
+    host, _calls = _mascot_host()
+    host.attach_smtc(_playing_watcher())
+
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+    assert host.is_mascot_visible() is True
+    assert host._timer.isActive()
+    assert host._mascot is not None and host._mascot.isVisible()
+    assert host._window is None, "the lyrics widget is not built for the mascot"
+
+    host.toggle_mascot()
+    QApplication.processEvents()
+    assert not host._timer.isActive(), "both off: no ticks, so no lookups"
+    assert not host._mascot.isVisible()
+
+
+def test_the_mascot_sings_the_synced_line_from_the_shared_lookup():
+    lines = SyncedLyrics((TimedLine(1_000, "invented opening words"), TimedLine(4_000, "a second made-up line")))
+    host, calls = _mascot_host(source=lambda query: lines)
+    host.attach_smtc(_playing_watcher(position_ms=5_000))
+    host.toggle_widget()
+    host.toggle_mascot()
+
+    _run_until(host, lambda: host._mascot is not None and host._mascot.view.singing)
+
+    assert host._mascot.view.text == "a second made-up line"
+    assert len(calls) == 1, "one lookup per track, with the widget and the mascot both on"
+    host.toggle_widget()
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+
+def test_switching_the_widget_off_keeps_ticking_for_the_mascot():
+    host, _calls = _mascot_host()
+    host.attach_smtc(_playing_watcher())
+    host.toggle_widget()
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+    host.toggle_widget()
+    QApplication.processEvents()
+    host._tick()
+
+    assert host._timer.isActive()
+    assert not host._window.isVisible(), "a tick for the mascot must not bring the widget back"
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+
+def test_nothing_playing_hides_the_mascot():
+    watcher = _FakeWatcher()
+    host, _calls = _mascot_host()
+    host.attach_smtc(watcher)
+    host.toggle_mascot()
+    QApplication.processEvents()
+    assert not host._mascot.isVisible()
+
+    watcher.snapshot = SONG
+    host._tick()
+    assert host._mascot.isVisible()
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+
+def test_the_mascot_switches_are_saved_and_restored():
+    saves = []
+    settings = Settings()
+    host = QtHost(settings, save=saves.append, lyrics_source=lambda query: NotFound())
+
+    host.toggle_mascot()
+    host.toggle_mascot_locked()
+    QApplication.processEvents()
+
+    assert settings.mascot_enabled is True and settings.mascot_locked is True
+    assert saves
+    assert host._mascot.windowFlags() & Qt.WindowTransparentForInput
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+    again = QtHost(Settings(mascot_enabled=True, mascot_locked=True), lyrics_source=lambda query: NotFound())
+    assert again.is_mascot_visible() and again.is_mascot_locked()
+
+
+def test_the_mascot_starts_bottom_left_and_reset_forgets_a_saved_spot():
+    settings = Settings()
+    host = QtHost(settings, lyrics_source=lambda query: NotFound())
+    host.toggle_mascot()
+    QApplication.processEvents()
+    mascot = host._mascot
+    area = QApplication.primaryScreen().availableGeometry()
+    default = (mascot.x(), mascot.y())
+    assert mascot.x() == area.x() + 24
+
+    screen = QApplication.primaryScreen()
+    settings.mascot_geometry = {"monitor": screen_key(screen), "rect": [area.x() + 50, area.y() + 40, 1, 1]}
+    host._place_mascot()
+    assert (mascot.x(), mascot.y()) == (area.x() + 50, area.y() + 40)
+
+    host.reset_mascot_position()
+    QApplication.processEvents()
+    assert settings.mascot_geometry is None
+    assert (mascot.x(), mascot.y()) == default
+    host.toggle_mascot()
+    QApplication.processEvents()
+
+
+def test_the_mascot_bubble_follows_the_album_color_keeping_the_text_readable():
+    from src.lyrics_widget.colors import TintHolder
+    from src.mascot.model import MIN_CONTRAST, contrast
+
+    tint = TintHolder()
+    tint.set((120, 120, 120))
+    host = QtHost(Settings(), lyrics_source=lambda query: NotFound(), tint=tint)
+    host.attach_smtc(_playing_watcher())
+    host.toggle_mascot()
+    QApplication.processEvents()
+    host._tick()
+
+    bubble, text = host._mascot.colors
+    assert contrast(bubble, text) >= MIN_CONTRAST
+    host.toggle_mascot()
+    QApplication.processEvents()

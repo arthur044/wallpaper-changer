@@ -13,6 +13,9 @@ Measured on Hyprland 0.56 (Lua config), 2026-10-01:
 - The window's real place is only known to Hyprland (`hyprctl clients`);
   moving it from here is a dispatch, in global coordinates. A resize keeps
   the center, so it comes before the move.
+- Fullscreen and maximize requests are suppressed by the rule: the window is
+  transparent, and a fullscreen one would cover the screen with no way to
+  click it back (it happened with the mascot, 2026-12-21).
 - "Behind the other windows" doesn't exist: a floating window is always above
   the tiled ones. On Linux the widget is always on top.
 """
@@ -31,6 +34,10 @@ logger = logging.getLogger(__name__)
 TITLE = "Spotify Wallpaper Engine lyrics"
 _RULE_NAME = "spotify-wallpaper-engine-lyrics"
 _RULE_GLOBAL = "SPOTIFY_WALLPAPER_ENGINE_LYRICS_RULE"
+# The mascot's window: same mechanism, its own title and rule.
+MASCOT_TITLE = "Spotify Wallpaper Engine mascot"
+MASCOT_RULE_NAME = "spotify-wallpaper-engine-mascot"
+MASCOT_RULE_GLOBAL = "SPOTIFY_WALLPAPER_ENGINE_MASCOT_RULE"
 _TIMEOUT_S = 2.0
 # The reads run on the Qt thread once a second: through Hyprland's socket they
 # take ~0.2 ms (hyprctl: ~7 ms of fork and exec), and a hung Hyprland costs at
@@ -46,43 +53,63 @@ def _lua_string(text: str) -> str:
     return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
-def _title_pattern() -> str:
-    return "^" + TITLE + "$"  # no regex characters in TITLE
+def _title_pattern(title: str = TITLE) -> str:
+    return "^" + title + "$"  # no regex characters in the titles
 
 
-def rule_lua(rect: Rect, monitor: str, origin: Tuple[int, int]) -> str:
+def rule_lua(
+    rect: Rect,
+    monitor: str,
+    origin: Tuple[int, int],
+    title: str = TITLE,
+    rule_name: str = _RULE_NAME,
+    rule_global: str = _RULE_GLOBAL,
+    no_bar: bool = False,
+    see_through: bool = False,
+) -> str:
     """The Lua that swaps the previous rule (if this Hyprland still has it) for
-    one placing the widget at [rect] (global) on [monitor] (whose top-left is
-    [origin]): the rule's `move` counts from the monitor."""
+    one placing the window at [rect] (global) on [monitor] (whose top-left is
+    [origin]): the rule's `move` counts from the monitor. [no_bar]: the
+    hyprbars plugin is loaded, and its title bar is turned off (the field
+    only exists while it is: elsewhere it would fail the whole rule).
+    [see_through]: no blur, dimming or opacity behind or on the window, so
+    only what it draws shows (the mascot; the widget keeps its frosted look)."""
     x, y, width, height = rect
+    bar = '["hyprbars:no_bar"] = true, ' if no_bar else ""
+    clear = 'no_blur = true, no_dim = true, opacity = "1.0 override 1.0 override", ' if see_through else ""
     return (
-        f"if {_RULE_GLOBAL} then {_RULE_GLOBAL}:set_enabled(false) end "
-        f"{_RULE_GLOBAL} = hl.window_rule({{ name = {_lua_string(_RULE_NAME)}, "
-        f"match = {{ title = {_lua_string(_title_pattern())} }}, "
+        f"if {rule_global} then {rule_global}:set_enabled(false) end "
+        f"{rule_global} = hl.window_rule({{ name = {_lua_string(rule_name)}, "
+        f"match = {{ title = {_lua_string(_title_pattern(title))} }}, "
         "float = true, pin = true, no_initial_focus = true, no_anim = true, "
         "border_size = 0, no_shadow = true, "
+        # A fullscreen or maximize keybinding pressed while it has the focus
+        # would spread an invisible window over the screen, with nothing to
+        # click to undo it (measured on 0.57: the field is accepted).
+        'suppress_event = "fullscreen maximize fullscreenoutput", '
+        f"{bar}{clear}"
         f"monitor = {_lua_string(monitor)}, "
         f"size = {{ {int(width)}, {int(height)} }}, "
         f"move = {{ {int(x - origin[0])}, {int(y - origin[1])} }} }})"
     )
 
 
-def remove_rule_lua() -> str:
-    return f"if {_RULE_GLOBAL} then {_RULE_GLOBAL}:set_enabled(false) {_RULE_GLOBAL} = nil end"
+def remove_rule_lua(rule_global: str = _RULE_GLOBAL) -> str:
+    return f"if {rule_global} then {rule_global}:set_enabled(false) {rule_global} = nil end"
 
 
-def move_resize_lua(rect: Rect) -> str:
+def move_resize_lua(rect: Rect, title: str = TITLE) -> str:
     x, y, width, height = rect
-    window = _lua_string("title:" + _title_pattern())
+    window = _lua_string("title:" + _title_pattern(title))
     return (
         f"hl.dispatch(hl.dsp.window.resize({{ x = {int(width)}, y = {int(height)}, window = {window} }})) "
         f"hl.dispatch(hl.dsp.window.move({{ x = {int(x)}, y = {int(y)}, window = {window} }}))"
     )
 
 
-def find_client(clients, pid: int) -> Optional[dict]:
+def find_client(clients, pid: int, title: str = TITLE) -> Optional[dict]:
     for client in clients if isinstance(clients, list) else []:
-        if isinstance(client, dict) and client.get("title") == TITLE and client.get("pid") == pid:
+        if isinstance(client, dict) and client.get("title") == title and client.get("pid") == pid:
             return client
     return None
 
@@ -96,13 +123,27 @@ def client_rect(client: dict) -> Optional[Rect]:
 
 
 class HyprlandWidgetWindow:
-    """hyprctl calls for the widget's window. Failures are logged (once until
-    one works again) and otherwise ignored: the widget still shows, only not
-    where it should."""
+    """hyprctl calls for one of the app's floating windows (the lyrics widget
+    by default, or the mascot), told apart by [title], each with its own rule.
+    Failures are logged (once until one works again) and otherwise ignored:
+    the window still shows, only not where it should."""
 
     def __init__(
-        self, run: Optional[Callable] = None, pid: Optional[int] = None, query: Optional[Callable] = None
+        self,
+        run: Optional[Callable] = None,
+        pid: Optional[int] = None,
+        query: Optional[Callable] = None,
+        title: str = TITLE,
+        rule_name: str = _RULE_NAME,
+        rule_global: str = _RULE_GLOBAL,
+        label: str = "Lyrics widget",
+        see_through: bool = False,
     ) -> None:
+        self._see_through = see_through
+        self.title = title
+        self._rule_name = rule_name
+        self._rule_global = rule_global
+        self._label = label
         self._run = run if run is not None else subprocess.run
         self._pid = pid if pid is not None else os.getpid()
         self._failing = False
@@ -151,18 +192,31 @@ class HyprlandWidgetWindow:
 
     def _failed(self, why: str) -> None:
         if not self._failing:
-            logger.warning("Lyrics widget on Hyprland: %s", why)
+            logger.warning("%s on Hyprland: %s", self._label, why)
         self._failing = True
         return None
 
     def before_show(self, rect: Rect, monitor: str, origin: Tuple[int, int]) -> None:
-        self._hyprctl("eval", rule_lua(rect, monitor, origin))
+        lua = rule_lua(
+            rect, monitor, origin, self.title, self._rule_name, self._rule_global, self._hyprbars_loaded(), self._see_through
+        )
+        self._hyprctl("eval", lua)
+
+    def _hyprbars_loaded(self) -> bool:
+        """Omarchy can load hyprbars, which puts a title bar (and buttons) on
+        floating windows. Asked before every show: plugins come and go."""
+        output = self._hyprctl("plugin", "list", "-j")
+        try:
+            plugins = json.loads(output) if output else []
+        except ValueError:
+            return False
+        return isinstance(plugins, list) and any(isinstance(p, dict) and p.get("name") == "hyprbars" for p in plugins)
 
     def remove_rule(self) -> None:
-        self._hyprctl("eval", remove_rule_lua())
+        self._hyprctl("eval", remove_rule_lua(self._rule_global))
 
     def move_resize(self, rect: Rect) -> None:
-        self._hyprctl("eval", move_resize_lua(rect))
+        self._hyprctl("eval", move_resize_lua(rect, self.title))
 
     def window_rect(self) -> Optional[Tuple[Rect, Optional[int]]]:
         """Where the widget really is, and the id of its monitor; None when it
@@ -171,7 +225,7 @@ class HyprlandWidgetWindow:
         if output is None:
             return None
         try:
-            client = find_client(json.loads(output), self._pid)
+            client = find_client(json.loads(output), self._pid, self.title)
         except ValueError:
             return None
         rect = client_rect(client) if client is not None else None

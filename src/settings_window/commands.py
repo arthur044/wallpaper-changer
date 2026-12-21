@@ -20,6 +20,20 @@ class LyricsWidgetControls(Protocol):
     def reset_position(self) -> None: ...
 
 
+class MascotControls(Protocol):
+    """What the tray and the settings window can do to the mascot (QtHost)."""
+
+    def toggle_mascot(self) -> None: ...
+
+    def is_mascot_visible(self) -> bool: ...
+
+    def toggle_mascot_locked(self) -> None: ...
+
+    def is_mascot_locked(self) -> bool: ...
+
+    def reset_mascot_position(self) -> None: ...
+
+
 @dataclass(frozen=True)
 class AppCommands:
     """The app-level actions the settings window offers, owned by the tray

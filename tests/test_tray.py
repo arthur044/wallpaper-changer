@@ -407,3 +407,24 @@ def test_a_stopped_icon_does_not_hide_the_toggles_own_error_or_change_the_result
     with pytest.raises(OSError, match="schtasks failed"):
         tray._apply_lock_sync_toggle()
     assert settings.sync_lock_screen is False and saved == []
+
+
+class _Mascot:
+    def __init__(self):
+        self.visible = False
+
+    def toggle_mascot(self):
+        self.visible = not self.visible
+
+    def is_mascot_visible(self):
+        return self.visible
+
+
+def test_the_mascot_item_toggles_it_and_shows_its_state():
+    mascot = _Mascot()
+    tray = TrayApp(AppState(), Settings(), lambda: None, lambda: None, lambda: None, mascot=mascot)
+    item = next(i for i in tray._build_menu().items if i.text == "Mascot")
+
+    assert item.visible and item.checked is False
+    item(tray._icon)
+    assert mascot.visible is True and item.checked is True

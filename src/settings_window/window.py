@@ -1,5 +1,5 @@
 import sys
-from typing import Callable
+from typing import Callable, Optional
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
@@ -11,13 +11,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
 from src.config.settings import Settings
 from src.os_integration import lockscreen
-from src.settings_window.commands import AppCommands, LyricsWidgetControls
+from src.settings_window.commands import AppCommands, LyricsWidgetControls, MascotControls
 from src.settings_window.style_actions import StyleActions
 
 _BACKGROUNDS = (("solid", "Solid color"), ("mesh", "Mesh gradient"), ("blur", "Blurred art"))
@@ -38,18 +39,32 @@ class SettingsWindow(QWidget):
         style: StyleActions,
         lyrics: LyricsWidgetControls,
         commands: AppCommands,
+        mascot: Optional[MascotControls] = None,
     ) -> None:
         super().__init__()
+        self._mascot = mascot
         self._settings = settings
         self._style = style
         self._lyrics = lyrics
         self._commands = commands
         self.setWindowTitle("Spotify Wallpaper Engine")
-        layout = QVBoxLayout(self)
+        # A window shorter than its contents (a Hyprland tile, a small screen)
+        # scrolls instead of squeezing every row into the next.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        outer.addWidget(scroll)
+        content = QWidget()
+        scroll.setWidget(content)
+        layout = QVBoxLayout(content)
         layout.addLayout(self._build_playback_row())
         layout.addWidget(self._build_style_box())
         layout.addWidget(self._build_lock_screen_box())
         layout.addWidget(self._build_lyrics_box())
+        if mascot is not None:
+            layout.addWidget(self._build_mascot_box(mascot))
         layout.addWidget(self._build_app_box())
         layout.addStretch(1)
         self._timer = QTimer(self)
@@ -110,6 +125,20 @@ class SettingsWindow(QWidget):
             self._lyrics_on_top = None
         row = QHBoxLayout()
         self._button(row, "Reset position", self._lyrics.reset_position)
+        row.addStretch(1)
+        layout.addLayout(row)
+        return box
+
+    def _build_mascot_box(self, mascot: MascotControls) -> QGroupBox:
+        box = QGroupBox("Mascot")
+        layout = QVBoxLayout(box)
+        note = QLabel("A pixel knight that sings the synced lyrics line in a speech bubble.")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self._mascot_show = self._toggle(layout, "Show", mascot.toggle_mascot)
+        self._mascot_locked = self._toggle(layout, "Lock position (clicks pass through)", mascot.toggle_mascot_locked)
+        row = QHBoxLayout()
+        self._mascot_reset = self._button(row, "Reset mascot position", mascot.reset_mascot_position)
         row.addStretch(1)
         layout.addLayout(row)
         return box
@@ -188,6 +217,9 @@ class SettingsWindow(QWidget):
         self._lyrics_locked.setChecked(self._lyrics.is_locked())
         if self._lyrics_on_top is not None:
             self._lyrics_on_top.setChecked(self._lyrics.is_on_top())
+        if self._mascot is not None:
+            self._mascot_show.setChecked(self._mascot.is_mascot_visible())
+            self._mascot_locked.setChecked(self._mascot.is_mascot_locked())
         self._update.setVisible(c.has_updater())
         self._update.setText(c.update_label())
         self._reauth.setVisible(c.needs_reauthentication())

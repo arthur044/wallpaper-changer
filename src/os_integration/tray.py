@@ -19,7 +19,7 @@ from src.config.settings import Settings, save_settings
 from src.os_integration import lockscreen
 from src.os_integration.update_menu import UpdateMenu
 from src.os_integration.updater import Updater
-from src.settings_window.commands import AppCommands
+from src.settings_window.commands import AppCommands, MascotControls
 from src.utils.app_state import AppState, AppStatus
 
 logger = logging.getLogger(__name__)
@@ -52,6 +52,7 @@ class TrayApp:
         updater: Optional[Updater] = None,
         on_open_settings: Callable[[], None] = lambda: None,
         icon_factory: Optional[Callable] = None,
+        mascot: Optional[MascotControls] = None,
     ):
         self._app_state = app_state
         self._settings = settings
@@ -62,6 +63,7 @@ class TrayApp:
         self._launch_wizard = on_setup
         self._on_restart = on_restart
         self._open_settings = on_open_settings
+        self._mascot = mascot
         self._lock_sync_busy = False
         self._version = version
         self._wizard_thread: Optional[threading.Thread] = None
@@ -88,6 +90,12 @@ class TrayApp:
             # default=True: a left click on the icon opens it too.
             pystray.MenuItem("Settings...", lambda icon, item: self._open_settings(), default=True),
             pystray.MenuItem(self._pause_label, self._toggle_pause),
+            pystray.MenuItem(
+                "Mascot",
+                self._toggle_mascot,
+                checked=lambda item: self._mascot is not None and self._mascot.is_mascot_visible(),
+                visible=lambda item: self._mascot is not None,
+            ),
             pystray.MenuItem(
                 "Re-authenticate",
                 self._reauthenticate,
@@ -131,6 +139,10 @@ class TrayApp:
     def _toggle_pause(self, icon, item) -> None:
         self._app_state.toggle_pause()
         self._refresh_icon()
+
+    def _toggle_mascot(self, icon, item) -> None:
+        if self._mascot is not None:
+            self._mascot.toggle_mascot()
 
     def _force_sync(self, icon, item) -> None:
         self._app_state.force_sync_event.set()

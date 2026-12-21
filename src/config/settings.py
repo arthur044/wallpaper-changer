@@ -86,6 +86,16 @@ class Settings:
     # [x, y, largura, altura]}. None = posição padrão (canto inferior direito
     # do monitor principal), que também vale se esse monitor sumir.
     lyrics_widget_geometry: Optional[dict] = None
+    # Mascote (só no desktop): um cavaleiro em pixel art com um balão que fala a
+    # linha da letra sincronizada; sem letra, notas e instrumentos. Mesma busca
+    # de letra do widget. Travado, os cliques passam; sempre por cima.
+    mascot_enabled: bool = False
+    mascot_locked: bool = False
+    # Onde o usuário deixou o mascote, no formato de lyrics_widget_geometry
+    # (o tamanho vem da escala). None = canto inferior esquerdo do principal.
+    mascot_geometry: Optional[dict] = None
+    # Quantos pixels de tela por pixel do sprite, de 1 a 12.
+    mascot_scale: int = 4
 
     @classmethod
     def from_dict(cls, data: dict) -> "Settings":
@@ -93,8 +103,11 @@ class Settings:
         filtered = {k: v for k, v in data.items() if k in known_fields}
         if "blur_strength" in filtered:
             filtered["blur_strength"] = _clamp_blur_strength(filtered["blur_strength"])
-        if "lyrics_widget_geometry" in filtered:
-            filtered["lyrics_widget_geometry"] = _valid_widget_geometry(filtered["lyrics_widget_geometry"])
+        for key in ("lyrics_widget_geometry", "mascot_geometry"):
+            if key in filtered:
+                filtered[key] = _valid_widget_geometry(filtered[key], key)
+        if "mascot_scale" in filtered:
+            filtered["mascot_scale"] = _clamp_mascot_scale(filtered["mascot_scale"])
         frame = filtered.get("art_frame")
         if isinstance(frame, bool):
             filtered["art_frame"] = _LEGACY_FRAME[frame]
@@ -112,10 +125,12 @@ _CHOICES = {
     "lyrics_widget_enabled": (True, False),
     "lyrics_widget_locked": (True, False),
     "lyrics_widget_on_top": (True, False),
+    "mascot_enabled": (True, False),
+    "mascot_locked": (True, False),
 }
 
 
-def _valid_widget_geometry(value) -> Optional[dict]:
+def _valid_widget_geometry(value, key: str = "lyrics_widget_geometry") -> Optional[dict]:
     """{"monitor": str, "rect": [x, y, w, h]} com largura e altura positivas;
     qualquer outra coisa volta ao padrão (None)."""
     if value is None:
@@ -128,7 +143,7 @@ def _valid_widget_geometry(value) -> Optional[dict]:
         and all(isinstance(n, int) and not isinstance(n, bool) for n in rect)
     )
     if not isinstance(monitor, str) or not numbers_ok or rect[2] <= 0 or rect[3] <= 0:
-        logger.warning("Invalid lyrics_widget_geometry=%r in config, using default", value)
+        logger.warning("Invalid %s=%r in config, using default", key, value)
         return None
     return {"monitor": monitor, "rect": list(rect)}
 
@@ -142,6 +157,18 @@ def _clamp_blur_strength(value) -> int:
         logger.warning("Invalid blur_strength=%r in config, using default", value)
         return _DEFAULT_BLUR_STRENGTH
     low, high = BLUR_STRENGTH_RANGE
+    return min(high, max(low, value))
+
+
+MASCOT_SCALE_RANGE = (1, 12)
+_DEFAULT_MASCOT_SCALE = 4
+
+
+def _clamp_mascot_scale(value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        logger.warning("Invalid mascot_scale=%r in config, using default", value)
+        return _DEFAULT_MASCOT_SCALE
+    low, high = MASCOT_SCALE_RANGE
     return min(high, max(low, value))
 
 
