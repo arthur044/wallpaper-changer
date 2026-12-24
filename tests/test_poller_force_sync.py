@@ -213,3 +213,18 @@ def test_on_screen_ignores_a_track_the_render_skipped_for_lack_of_art(monkeypatc
     poller._render(NowPlaying(True, "w2", None, None, "Podcast", "Someone"))
 
     assert poller.on_screen().album_id == "a1"
+
+
+def test_force_sync_after_a_skipped_track_redraws_the_one_on_screen(monkeypatch):
+    # Y drawn, then a track without Spotify art skipped by the render
+    # function: the wallpaper still shows Y, so a forced redraw draws Y.
+    poller, app_state, rendered, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._run_one_cycle()
+    shown = rendered[0]
+    poller._render(NowPlaying(True, "w2", None, None, "Podcast", "Someone"))
+    poller._smtc.snapshot = _paused()
+
+    _force(poller, app_state)
+    poller._run_one_cycle()
+
+    assert rendered[-1] == shown
