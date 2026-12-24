@@ -62,4 +62,13 @@ class ShareFilesTest {
         files.clear()
         assertFalse(dir.exists())
     }
+
+    @Test
+    fun aCoverShareIsNamedCapaAndStillLeavesOneFile() {
+        files.replace("jpg") { it.write(1) }
+        val cover = files.replace("jpg", ShareFiles.COVER_PREFIX) { it.write(2) }
+
+        assertTrue(cover.name.startsWith("capa-"))
+        assertEquals(listOf(cover), onDisk())
+    }
 }

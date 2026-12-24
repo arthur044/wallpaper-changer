@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.arthur044.wallpaperchanger.debug.AuthDebugScreen
 import io.github.arthur044.wallpaperchanger.debug.MediaSpikeScreen
 import io.github.arthur044.wallpaperchanger.onboarding.OnboardingScreen
+import io.github.arthur044.wallpaperchanger.share.CoverShareViewModel
 import io.github.arthur044.wallpaperchanger.share.LyricsShareViewModel
 import io.github.arthur044.wallpaperchanger.ui.AppTheme
 import io.github.arthur044.wallpaperchanger.ui.MainScreen
@@ -29,6 +30,7 @@ private enum class Screen { ONBOARDING, MAIN, DEBUG, SPIKE }
 class MainActivity : ComponentActivity() {
     // Outlives rotation, folding and zoom changes: the share screen keeps its lyrics and image.
     private val share: LyricsShareViewModel by viewModels()
+    private val cover: CoverShareViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
                         Screen.MAIN -> MainScreen(
                             container,
                             share,
+                            cover,
                             onConnect = { screen = Screen.ONBOARDING },
                             onOpenDebug = { screen = Screen.DEBUG },
                             modifier = modifier,

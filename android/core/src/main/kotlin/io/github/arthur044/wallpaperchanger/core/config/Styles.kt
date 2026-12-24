@@ -38,3 +38,23 @@ enum class TextCard {
     /** A frosted-glass card over the background. */
     @SerialName("glass") GLASS,
 }
+
+/** The "share cover" image's shape (desktop share_format). */
+@Serializable
+enum class CoverFormat {
+    /** 1080x1920, Instagram Stories' frame. */
+    @SerialName("story") STORY,
+
+    /** 1080x1080. */
+    @SerialName("square") SQUARE,
+}
+
+/** The "share cover" image's look (desktop share_style). */
+@Serializable
+enum class CoverStyle {
+    /** The wallpaper's own look. */
+    @SerialName("wallpaper") WALLPAPER,
+
+    /** The share_* overrides. */
+    @SerialName("custom") CUSTOM,
+}

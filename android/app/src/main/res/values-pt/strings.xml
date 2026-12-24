@@ -135,4 +135,13 @@
     <string name="share_source">Letras do LRCLIB</string>
     <string name="share_action">Compartilhar</string>
     <string name="share_sheet_failed">Não foi possível abrir as opções de compartilhar neste celular.</string>
+    <string name="cover_button">Compartilhar capa</string>
+    <string name="cover_title">Compartilhar capa</string>
+    <string name="cover_format">Formato</string>
+    <string name="cover_format_story">Story (9:16)</string>
+    <string name="cover_format_square">Quadrado (1:1)</string>
+    <string name="cover_style">Estilo</string>
+    <string name="cover_style_wallpaper">Igual ao wallpaper</string>
+    <string name="cover_style_custom">Próprio</string>
+    <string name="cover_failed">Não foi possível preparar a imagem. Confira a conexão e tente de novo.</string>
 </resources>

@@ -31,10 +31,10 @@ class ShareFiles(private val dir: File) {
      * name each time, so a receiving app never shows a stale copy. A failed
      * write leaves nothing behind.
      */
-    fun replace(extension: String, write: (OutputStream) -> Unit): File {
+    fun replace(extension: String, prefix: String = NAME_PREFIX, write: (OutputStream) -> Unit): File {
         clear()
         dir.mkdirs()
-        val file = File(dir, "$NAME_PREFIX${System.currentTimeMillis()}.$extension")
+        val file = File(dir, "$prefix${System.currentTimeMillis()}.$extension")
         try {
             file.outputStream().use(write)
         } catch (e: Throwable) {
@@ -45,12 +45,15 @@ class ShareFiles(private val dir: File) {
     }
 
     /** [bitmap] encoded as [format] into the one share file. */
-    fun write(bitmap: Bitmap, format: ShareFormat): File = replace(format.extension) { out ->
+    fun write(bitmap: Bitmap, format: ShareFormat, prefix: String = NAME_PREFIX): File = replace(format.extension, prefix) { out ->
         check(bitmap.compress(format.compress, format.quality, out)) { "Could not encode the share image" }
     }
 
     companion object {
         private const val NAME_PREFIX = "letra-"
+
+        /** The "share cover" image's name: capa-<ms>.jpg. */
+        const val COVER_PREFIX = "capa-"
 
         fun forApp(context: Context) = ShareFiles(File(context.cacheDir, SHARE_DIR))
     }

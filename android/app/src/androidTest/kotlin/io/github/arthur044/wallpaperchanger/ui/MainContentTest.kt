@@ -64,6 +64,22 @@ class MainContentTest {
     }
 
     @Test
+    fun theCoverButtonOpensTheCoverShare() {
+        var opened = false
+        show(state().copy(canShareCover = true), MainCallbacks(onShareCover = { opened = true }))
+
+        rule.onNodeWithTag(TAG_SHARE_COVER).performScrollTo().performClick()
+
+        assertTrue(opened)
+    }
+
+    @Test
+    fun noTrackNoCoverButton() {
+        show(state(status = SyncStatus.Idle))
+        rule.onNodeWithTag(TAG_SHARE_COVER).assertDoesNotExist()
+    }
+
+    @Test
     fun noTrackNoShareButton() {
         show(state(status = SyncStatus.Idle))
         rule.onNodeWithTag(TAG_SHARE_LYRICS).assertDoesNotExist()

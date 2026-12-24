@@ -8,6 +8,7 @@ import io.github.arthur044.wallpaperchanger.core.NowPlaying
 import io.github.arthur044.wallpaperchanger.core.cache.baseCacheKey
 import io.github.arthur044.wallpaperchanger.core.config.Settings
 import io.github.arthur044.wallpaperchanger.core.render.CanvasSpec
+import io.github.arthur044.wallpaperchanger.core.render.WallpaperLayout
 import io.github.arthur044.wallpaperchanger.core.render.computeLayout
 import io.github.arthur044.wallpaperchanger.core.spotify.ArtSource
 import io.github.arthur044.wallpaperchanger.core.sync.TrackNotDrawableException
@@ -71,6 +72,61 @@ class WallpaperComposer(
 
         val cached = withContext(io) { cache.get(key) }
         return ObtainedBase(cached ?: drawAndCacheBase(nowPlaying, albumId, key, canvas, settings), fromCache = cached != null)
+    }
+
+    /**
+     * [nowPlaying] drawn whole, base and text, on [layout]: the "share cover"
+     * image. The base cache is never read nor written, so a share look can't
+     * push the wallpaper's base out. The art comes from the art store, or from
+     * Spotify's CDN as for a new base (no Web API call). The caller owns the bitmap.
+     *
+     * @throws TrackNotDrawableException if it has no album, or no art.
+     * @throws io.github.arthur044.wallpaperchanger.core.spotify.TransientNetworkException if the art download fails.
+     */
+    suspend fun drawUncached(nowPlaying: NowPlaying, layout: WallpaperLayout, settings: Settings): Bitmap {
+        val albumId = nowPlaying.albumId
+            ?: throw TrackNotDrawableException("Track ${nowPlaying.trackId} has no album")
+        val stored = artStore?.let { withContext(io) { it.get(albumId) } }
+        if (stored != null) {
+            try {
+                return drawWhole(stored, albumId, layout, settings, nowPlaying)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "Stored art for album $albumId is unreadable, downloading it again", e)
+                withContext(io) { artStore?.discard(albumId) }
+            }
+        }
+        val url = nowPlaying.artUrl ?: throw TrackNotDrawableException("Album $albumId has no art")
+        val bytes = art.download(url)
+        artStore?.let { withContext(io) { it.put(albumId, bytes) } }
+        return try {
+            drawWhole(bytes, albumId, layout, settings, nowPlaying)
+        } catch (e: IllegalArgumentException) {
+            withContext(io) { artStore?.discard(albumId) } // not an image: keep nothing
+            throw e
+        }
+    }
+
+    private suspend fun drawWhole(
+        bytes: ByteArray,
+        albumId: String,
+        layout: WallpaperLayout,
+        settings: Settings,
+        nowPlaying: NowPlaying,
+    ): Bitmap {
+        val colors = artStore?.let { withContext(io) { it.colors(albumId) } } ?: AlbumColors()
+        return withContext(cpu) {
+            val image = renderer.decodeArt(bytes)
+            try {
+                val base = renderer.renderBase(image, layout, settings, colors)
+                try {
+                    renderer.drawFinal(base, layout, nowPlaying.trackName, nowPlaying.artistName, settings.textCard)
+                } finally {
+                    base.bitmap.recycle()
+                }
+            } finally {
+                image.recycle()
+            }
+        }
     }
 
     private suspend fun drawAndCacheBase(
