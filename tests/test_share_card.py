@@ -6,6 +6,7 @@ from PIL import Image
 from src.config.settings import Settings
 from src.graphics import share_card
 from src.graphics.art_cache import AlbumArtCache
+from src.graphics.layout import ArtLayout
 from src.graphics.share_card import (
     SHARE_SIZES,
     render_share_card,
@@ -179,3 +180,29 @@ def test_the_text_is_drawn_below_the_art(downloads):
     band = (0, band_top, layout.canvas_size[0], band_top + share_card._text_height())
 
     assert with_text.crop(band).tobytes() != no_text.crop(band).tobytes()
+
+
+def test_an_unknown_style_is_refused(downloads):
+    with pytest.raises(ValueError):
+        render_share_card(_playing(), Settings(), "story", "mine")
+
+
+@pytest.mark.parametrize("text_card", ["none", "glass"])
+@pytest.mark.parametrize("canvas_size", [(1920, 1080), (1080, 1920), (400, 300)])
+def test_without_type_height_the_wallpaper_text_is_unchanged(text_card, canvas_size):
+    # The wallpaper passes no type_height: it must draw exactly as when the
+    # text was always sized by the canvas height.
+    from src.graphics.renderer import _draw_track_info
+
+    width, height = canvas_size
+    art_size = int(min(width, height) * 0.5)
+    layout = ArtLayout(canvas_size, art_size, ((width - art_size) // 2, (height - art_size) // 3))
+    background = Image.new("RGB", canvas_size, (40, 90, 160))
+    background.paste((220, 200, 40), (0, height // 2, width, height))
+    default, explicit = background.copy(), background.copy()
+
+    _draw_track_info(default, layout, text_card, "Home", "Dream Theater")
+    _draw_track_info(explicit, layout, text_card, "Home", "Dream Theater", type_height=height)
+
+    assert default.tobytes() == explicit.tobytes()
+    assert default.tobytes() != background.tobytes()

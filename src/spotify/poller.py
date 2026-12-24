@@ -371,7 +371,10 @@ class Poller:
         try:
             self._render_fn(now_playing)
             self._last_rendered_track_id = now_playing.track_id
-            self._last_rendered = now_playing
+            # The render function skips a track without Spotify art and leaves
+            # the wallpaper as it was: what is on screen is still the last one.
+            if now_playing.album_id and now_playing.art_url:
+                self._last_rendered = now_playing
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
             self._last_render_failed = True
             logger.exception("Render pipeline failed: %s", exc)

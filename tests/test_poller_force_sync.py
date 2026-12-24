@@ -202,3 +202,14 @@ def test_on_screen_skips_a_failed_render(monkeypatch):
     poller._render(NowPlaying(True, "w2", "a2", "http://x/z.jpg", "Other", "Someone"))
 
     assert poller.on_screen().album_id == "a1"
+
+
+def test_on_screen_ignores_a_track_the_render_skipped_for_lack_of_art(monkeypatch):
+    # main's render function returns without drawing when there is no
+    # Spotify art: the wallpaper, and so on_screen(), keeps the last track.
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+
+    poller._render(NowPlaying(True, "w2", None, None, "Podcast", "Someone"))
+
+    assert poller.on_screen().album_id == "a1"

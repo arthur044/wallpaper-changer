@@ -116,9 +116,12 @@ class Settings:
     def from_dict(cls, data: dict) -> "Settings":
         known_fields = {f.name for f in dataclasses.fields(cls)}
         filtered = {k: v for k, v in data.items() if k in known_fields}
-        for key in ("blur_strength", "share_blur_strength"):
+        for key, default in (
+            ("blur_strength", _DEFAULT_BLUR_STRENGTH),
+            ("share_blur_strength", _SHARE_BLUR_STRENGTH),
+        ):
             if key in filtered:
-                filtered[key] = _clamp_blur_strength(filtered[key], key)
+                filtered[key] = _clamp_blur_strength(filtered[key], key, default)
         if "share_corner_radius" in filtered:
             filtered["share_corner_radius"] = _clamp_share_corner_radius(filtered["share_corner_radius"])
         for key in ("lyrics_widget_geometry", "mascot_geometry"):
@@ -175,11 +178,11 @@ BLUR_STRENGTH_RANGE = (0, 100)
 _DEFAULT_BLUR_STRENGTH = 26
 
 
-def _clamp_blur_strength(value, key: str = "blur_strength") -> int:
+def _clamp_blur_strength(value, key: str, default: int) -> int:
     # bool é subclasse de int em Python: True não é uma intensidade.
     if isinstance(value, bool) or not isinstance(value, int):
         logger.warning("Invalid %s=%r in config, using default", key, value)
-        return _SHARE_BLUR_STRENGTH if key == "share_blur_strength" else _DEFAULT_BLUR_STRENGTH
+        return default
     low, high = BLUR_STRENGTH_RANGE
     return min(high, max(low, value))
 

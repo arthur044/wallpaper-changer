@@ -15,7 +15,7 @@ from typing import Dict, Optional, Tuple
 
 from PIL import Image
 
-from src.config.settings import Settings
+from src.config.settings import SHARE_STYLES, Settings
 from src.graphics.art_cache import AlbumArtCache
 from src.graphics.layout import ArtLayout
 from src.graphics.renderer import _base_from_art, _draw_track_info, _font_sizes
@@ -77,6 +77,8 @@ def render_share_card(
         return None
     if share_format not in SHARE_SIZES:
         raise ValueError(f"Unknown share format: {share_format!r}")
+    if share_style not in SHARE_STYLES:
+        raise ValueError(f"Unknown share style: {share_style!r}")
     drawn = share_settings(settings, share_style)
     layout = share_layout(share_format)
     card = _base_from_art(now_playing, drawn, layout, art_cache)
