@@ -28,6 +28,9 @@ class _Service:
     def can_share(self):
         return self.on_screen
 
+    def shown_track(self):
+        return getattr(self, "track", "a1|t1") if self.on_screen else None
+
     def render(self, share_format, share_style):
         self.calls.append((share_format, share_style))
         if self.fail:
@@ -214,3 +217,57 @@ def test_the_share_default_blur_is_a_preset(app, tmp_path):
 
     assert dialog._blur.currentText() == "Blur: Default"
     assert dialog._blur.currentData() == Settings().share_blur_strength
+
+
+def test_a_choice_overtaken_while_waiting_is_never_drawn(app, tmp_path):
+    queued = []
+    settings = Settings()
+    service = _Service()
+    dialog = ShareDialog(settings, lambda s: None, service, run=queued.append, use_wl_copy=lambda: False)
+
+    dialog.render_now()
+    dialog.render_now()  # the first one is still waiting for the art lock
+    for work in queued:
+        work()
+
+    assert len(service.calls) == 1
+
+
+def test_the_preview_follows_a_new_track(app, tmp_path):
+    dialog, _, _, service = _dialog(app, tmp_path)
+    dialog.render_now()
+
+    dialog._follow_the_track()
+    assert len(service.calls) == 1, "same track: nothing to redraw"
+
+    service.track = "a2|t9"
+    dialog._follow_the_track()
+    assert len(service.calls) == 2
+
+
+def test_the_preview_leaves_nothing_to_share_when_a_track_shows_up(app, tmp_path):
+    service = _Service(on_screen=False)
+    dialog, *_ = _dialog(app, tmp_path, service=service)
+    dialog.render_now()
+    assert not dialog._save_button.isEnabled()
+
+    service.on_screen = True
+    dialog._follow_the_track()
+
+    assert dialog._save_button.isEnabled()
+
+
+def test_only_one_custom_blur_entry_is_kept(app, tmp_path):
+    dialog, *_ = _dialog(app, tmp_path, share_blur_strength=33)
+    dialog._show_blur(77)
+
+    labels = [dialog._blur.itemText(i) for i in range(dialog._blur.count())]
+    assert [label for label in labels if "Custom" in label] == ["Blur: Custom (77)"]
+
+
+def test_a_result_after_the_dialog_is_gone_is_dropped(app, tmp_path):
+    class _Gone:
+        def emit(self, *args):
+            raise RuntimeError("Internal C++ object already deleted.")
+
+    ShareDialog._emit(_Gone(), 1, None, "")  # no exception

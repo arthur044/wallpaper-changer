@@ -65,7 +65,7 @@ def test_wl_copy_sends_a_png(monkeypatch):
     seen = {}
 
     def fake_run(args, input=None, **kwargs):
-        seen["args"], seen["input"] = args, input
+        seen["args"], seen["input"], seen["kwargs"] = args, input, kwargs
         return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
 
     monkeypatch.setattr(output.subprocess, "run", fake_run)
@@ -73,6 +73,10 @@ def test_wl_copy_sends_a_png(monkeypatch):
     assert output.copy_with_wl_copy(Image.new("RGB", (4, 4))) is True
     assert seen["args"] == ["wl-copy", "--type", "image/png"]
     assert seen["input"].startswith(b"\x89PNG")
+    # No pipes: the forked wl-copy would keep them open and run() would hang.
+    assert "capture_output" not in seen["kwargs"]
+    assert seen["kwargs"]["stdout"] is subprocess.DEVNULL
+    assert seen["kwargs"]["stderr"] is subprocess.DEVNULL
 
 
 def test_wl_copy_failure_is_reported(monkeypatch):
@@ -88,3 +92,35 @@ def test_wl_copy_needs_a_wayland_session(monkeypatch):
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
 
     assert output.wl_copy_available() is False
+
+
+def test_save_card_takes_the_next_name_when_another_writer_wins(tmp_path, monkeypatch):
+    real_link = output.os.link
+
+    def racing_link(source, target):
+        if Path(target).name == "capa-20261224-103005.png" and not Path(target).exists():
+            Path(target).write_bytes(b"someone else")  # appears between the check and the move
+        return real_link(source, target)
+
+    monkeypatch.setattr(output.os, "link", racing_link)
+
+    path = save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+
+    assert path.name == "capa-20261224-103005-2.png"
+    assert (tmp_path / "capa-20261224-103005.png").read_bytes() == b"someone else"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_save_card_works_without_hard_links(tmp_path, monkeypatch):
+    def no_links(source, target):
+        raise OSError("operation not supported")
+
+    monkeypatch.setattr(output.os, "link", no_links)
+    (tmp_path / "capa-20261224-103005.png").write_bytes(b"old")
+
+    path = save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+
+    assert path.name == "capa-20261224-103005-2.png"
+    assert Image.open(path).size == (8, 8)
+    assert (tmp_path / "capa-20261224-103005.png").read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.tmp"))

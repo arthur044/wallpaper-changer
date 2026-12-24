@@ -42,10 +42,13 @@ assert tuple(v for v, _ in _BACKGROUNDS) == BACKGROUND_STYLES and tuple(v for v,
 
 # The wallpaper's presets around the share's own default (share_blur_strength).
 _BLUR_LEVELS = (("Soft", 10), ("Medium", 26), ("Default", 40), ("Strong", 50), ("Maximum", 100))
+_BLUR_PRESETS = tuple(value for _name, value in _BLUR_LEVELS)
 _PREVIEW_BOX = QSize(300, 534)  # a 9:16 story fills it; a square fits its width
 # Clicks on the spin box or quick changes in a row draw once, after they stop.
 _RENDER_DELAY_MS = 150
 _NOTHING_TO_SHARE = "Nothing on the wallpaper to share yet."
+# While open, the preview follows the track on the wallpaper, checked this often.
+_TRACK_CHECK_MS = 1000
 
 Runner = Callable[[Callable[[], None]], None]
 
@@ -102,6 +105,10 @@ class ShareDialog(QWidget):
         self._render_timer.setSingleShot(True)
         self._render_timer.setInterval(_RENDER_DELAY_MS)
         self._render_timer.timeout.connect(self.render_now)
+        self._shown_track: Optional[str] = None
+        self._track_timer = QTimer(self)
+        self._track_timer.setInterval(_TRACK_CHECK_MS)
+        self._track_timer.timeout.connect(self._follow_the_track)
 
         self.setWindowTitle("Share cover")
         layout = QHBoxLayout(self)
@@ -219,6 +226,8 @@ class ShareDialog(QWidget):
     def _show_blur(self, strength: int) -> None:
         index = self._blur.findData(strength)
         if index < 0:  # a value typed into config.json: keep it selectable
+            if self._blur.itemData(self._blur.count() - 1) not in _BLUR_PRESETS:
+                self._blur.removeItem(self._blur.count() - 1)
             self._blur.addItem(f"Blur: Custom ({strength})", strength)
             index = self._blur.count() - 1
         self._blur.setCurrentIndex(index)
@@ -229,25 +238,39 @@ class ShareDialog(QWidget):
         # The track may have changed since the dialog was last open.
         self._show_choices()
         self.render_now()
+        self._track_timer.start()
         super().showEvent(event)
+
+    def hideEvent(self, event) -> None:  # noqa: N802 - Qt override
+        self._track_timer.stop()
+        super().hideEvent(event)
+
+    def _follow_the_track(self) -> None:
+        """A new track on the wallpaper (or the first one) draws a new card, so
+        Save never writes the one before."""
+        if self._service.shown_track() != self._shown_track:
+            self.render_now()
 
     def render_now(self) -> None:
         self._render_timer.stop()
         self._generation += 1
         generation = self._generation
         share_format, share_style = self._settings.share_format, self._settings.share_style
+        self._shown_track = self._service.shown_track()
         self._card = None
         self._set_status("Drawing...")
         self._update_buttons()
 
         def work() -> None:
+            if generation != self._generation:
+                return  # waited for the art lock while a newer choice came in
             try:
                 card = self._service.render(share_format, share_style)
             except Exception as exc:  # noqa: BLE001 - a failed card must not take the app down
                 logger.exception("Share card failed: %s", exc)
-                self._bridge.rendered.emit(generation, None, f"Could not draw the card: {exc}")
+                self._emit(self._bridge.rendered, generation, None, f"Could not draw the card: {exc}")
                 return
-            self._bridge.rendered.emit(generation, card, "" if card is not None else _NOTHING_TO_SHARE)
+            self._emit(self._bridge.rendered, generation, card, "" if card is not None else _NOTHING_TO_SHARE)
 
         self._run(work)
 
@@ -279,9 +302,9 @@ class ShareDialog(QWidget):
                 path = save_card(card, self._pictures())
             except OSError as exc:
                 logger.warning("Could not save the share card: %s", exc)
-                self._bridge.saved.emit(None, str(exc))
+                self._emit(self._bridge.saved, None, str(exc))
                 return
-            self._bridge.saved.emit(path, "")
+            self._emit(self._bridge.saved, path, "")
 
         self._run(work)
 
@@ -300,7 +323,7 @@ class ShareDialog(QWidget):
             return
         self._busy = True
         self._update_buttons()
-        self._run(lambda: self._bridge.copied.emit(copy_with_wl_copy(card)))
+        self._run(lambda: self._emit(self._bridge.copied, copy_with_wl_copy(card)))
 
     def _on_copied(self, ok: bool) -> None:
         self._busy = False
@@ -312,6 +335,14 @@ class ShareDialog(QWidget):
         """Qt on XWayland (or offscreen) can't hand an image to Wayland apps:
         wl-copy does, when there is one."""
         return QGuiApplication.platformName() != "wayland" and wl_copy_available()
+
+    @staticmethod
+    def _emit(signal, *args) -> None:
+        """From the worker: the app may be quitting, its bridge already gone."""
+        try:
+            signal.emit(*args)
+        except RuntimeError:
+            logger.debug("Share result dropped: the dialog is gone")
 
     # --- state ----------------------------------------------------------------
 

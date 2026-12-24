@@ -51,8 +51,9 @@ def _windows_pictures() -> Optional[Path]:
         # oledll: a failed HRESULT raises OSError instead of passing unnoticed.
         ctypes.oledll.ole32.CLSIDFromString(_FOLDERID_PICTURES, ctypes.byref(guid))
         buffer = ctypes.c_wchar_p()
-        ctypes.oledll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(buffer))
         try:
+            # Its buffer is freed even when it fails (CoTaskMemFree takes NULL).
+            ctypes.oledll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(buffer))
             return Path(buffer.value) if buffer.value else None
         finally:
             ctypes.windll.ole32.CoTaskMemFree(ctypes.cast(buffer, wintypes.LPVOID))
@@ -63,26 +64,40 @@ def _windows_pictures() -> Optional[Path]:
 
 def save_card(image: Image.Image, directory: Path, now: Callable[[], datetime] = datetime.now) -> Path:
     """Saves [image] as capa-<date>-<time>.png in [directory], never over an
-    existing file. Written aside and moved in, so a crash leaves no half PNG."""
+    existing file. Written aside and linked in (a link fails on an existing
+    name, where a rename would replace it), so a crash leaves no half PNG."""
     directory.mkdir(parents=True, exist_ok=True)
     stem = f"capa-{now():%Y%m%d-%H%M%S}"
-    path = directory / f"{stem}.png"
-    counter = 2
-    while path.exists():
-        path = directory / f"{stem}-{counter}.png"
-        counter += 1
-    temporary = directory / f".{path.name}.{uuid.uuid4().hex}.tmp"
+    temporary = directory / f".{stem}.{uuid.uuid4().hex}.tmp"
     try:
         image.save(temporary, format="PNG")
-        os.replace(temporary, path)
-    except BaseException:
+        path = _link_to_free_name(temporary, directory, stem)
+    finally:
         try:
             temporary.unlink()
         except OSError:
             pass
-        raise
     logger.info("Saved share card to %s", path)
     return path
+
+
+def _link_to_free_name(source: Path, directory: Path, stem: str) -> Path:
+    counter = 1
+    while True:
+        path = directory / (f"{stem}.png" if counter == 1 else f"{stem}-{counter}.png")
+        try:
+            os.link(source, path)
+            return path
+        except FileExistsError:
+            counter += 1
+        except OSError:
+            # A file system without hard links (FAT, some network shares):
+            # checked, then copied, which is as close as it gets there.
+            if path.exists():
+                counter += 1
+                continue
+            shutil.copyfile(source, path)
+            return path
 
 
 def png_bytes(image: Image.Image) -> bytes:
@@ -104,13 +119,16 @@ def copy_with_wl_copy(image: Image.Image) -> bool:
         result = subprocess.run(
             ["wl-copy", "--type", "image/png"],
             input=png_bytes(image),
-            capture_output=True,
+            # Not pipes: the child wl-copy forks to keep serving the clipboard
+            # would hold them open, and run() would wait for it until timeout.
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             timeout=_COMMAND_TIMEOUT_SECONDS,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         logger.warning("wl-copy could not run: %s", exc)
         return False
     if result.returncode != 0:
-        logger.warning("wl-copy failed (%s): %s", result.returncode, result.stderr.decode(errors="replace").strip())
+        logger.warning("wl-copy failed with exit code %s", result.returncode)
         return False
     return True

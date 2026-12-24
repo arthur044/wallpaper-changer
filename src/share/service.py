@@ -30,6 +30,11 @@ class ShareService:
     def can_share(self) -> bool:
         return self._on_screen() is not None
 
+    def shown_track(self) -> Optional[str]:
+        """Which track is on the wallpaper (None: none), to notice a change."""
+        now_playing = self._on_screen()
+        return None if now_playing is None else f"{now_playing.album_id}|{now_playing.track_id}"
+
     def render(self, share_format: str, share_style: str) -> Optional[Image.Image]:
         """The card, or None when nothing is on the wallpaper yet."""
         now_playing = self._on_screen()

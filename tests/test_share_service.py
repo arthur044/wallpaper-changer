@@ -34,3 +34,14 @@ def test_the_card_is_drawn_under_the_art_lock(monkeypatch):
     assert service.render("square", "custom") == "card"
     assert seen == [(True, "a1", "square", "custom", cache)]
     assert not lock.locked()
+
+
+def test_shown_track_tells_tracks_apart():
+    shown = [None]
+    service = ShareService(lambda: shown[0], Settings(), None, threading.Lock())
+
+    assert service.shown_track() is None
+    shown[0] = _np()
+    first = service.shown_track()
+    shown[0] = NowPlaying(False, "t2", "a1", "https://i.scdn.co/image/x", "Other", "Dream Theater")
+    assert first is not None and service.shown_track() != first
