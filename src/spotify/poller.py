@@ -373,6 +373,7 @@ class Poller:
             self._last_rendered_track_id = now_playing.track_id
             # The render function skips a track without Spotify art and leaves
             # the wallpaper as it was: what is on screen is still the last one.
+            # Keep in step with the skip check of render_fn in main.py.
             if now_playing.album_id and now_playing.art_url:
                 self._last_rendered = now_playing
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
