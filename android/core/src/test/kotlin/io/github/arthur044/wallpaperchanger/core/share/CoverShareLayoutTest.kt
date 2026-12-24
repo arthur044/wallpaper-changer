@@ -47,8 +47,8 @@ class CoverShareLayoutTest {
         assertEquals(1080, layout.canvasWidth)
         assertEquals(1080, layout.canvasHeight)
         assertEquals(PixelRect(216, 114, 216 + 648, 114 + 648), layout.art)
-        assertEquals(114 + 648 + 67, layout.text!!.titleTop)
-        assertEquals(864, layout.text!!.maxWidth)
+        assertEquals(114 + 648 + 67, layout.text?.titleTop)
+        assertEquals(864, layout.text?.maxWidth)
     }
 
     @Test

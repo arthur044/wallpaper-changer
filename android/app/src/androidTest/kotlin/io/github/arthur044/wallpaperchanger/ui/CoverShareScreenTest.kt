@@ -88,6 +88,6 @@ class CoverShareScreenTest {
         rule.onNodeWithTag("${TAG_COVER_BACKGROUND}_1").performScrollTo().performClick()
 
         assertEquals(BackgroundStyle.MESH, changed!!.shareBackgroundStyle)
-        assertEquals(BackgroundStyle.SOLID, changed!!.backgroundStyle)
+        assertEquals(BackgroundStyle.SOLID, changed?.backgroundStyle)
     }
 }
