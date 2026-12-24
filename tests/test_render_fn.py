@@ -44,3 +44,25 @@ def test_a_tray_change_during_a_render_cannot_poison_the_base_cache(monkeypatch,
     base = Image.open(tmp_path / f"{solid_key}.png").convert("RGB")
     corners = {base.getpixel(p) for p in [(0, 0), (399, 0), (0, 299), (399, 299)]}
     assert len(corners) == 1, f"the base under the solid key must be drawn solid, got corners {corners}"
+
+
+def test_the_render_holds_the_art_lock_the_share_card_shares(monkeypatch, tmp_path):
+    import threading
+
+    lock = threading.Lock()
+    held = []
+    monkeypatch.setattr(main, "compute_layout", lambda s: _LAYOUT)
+    monkeypatch.setattr(main, "album_base_path", lambda key: tmp_path / f"{key}.png")
+    monkeypatch.setattr(main, "next_output_path", lambda: tmp_path / "wallpaper_a.png")
+    monkeypatch.setattr(main, "set_wallpaper", lambda path, smooth=False: held.append(("set", lock.locked())))
+
+    def fake_render(*args):
+        held.append(("render", lock.locked()))
+        return (0, 0, 0)
+
+    monkeypatch.setattr(main, "render_for_now_playing", fake_render)
+
+    main._make_render_fn(Settings(), art_lock=lock)(NowPlaying(True, "t1", "a1", "http://x/a1.jpg", "Track", "Artist"))
+
+    # Held while the art cache is in use, released before the wallpaper is set.
+    assert held == [("render", True), ("set", False)]

@@ -327,3 +327,23 @@ def test_a_short_window_scrolls_instead_of_squeezing_the_rows(app):
     radio = window._backgrounds["solid"]
     assert radio.height() >= radio.sizeHint().height()
     window.hide()
+
+
+def test_share_button_follows_can_share_and_opens_the_dialog(app):
+    import dataclasses
+
+    settings = Settings()
+    style = StyleActions(settings, lambda s: None, lambda: None)
+    shared, can = [], [False]
+    commands = dataclasses.replace(
+        _App().commands(), can_share=lambda: can[0], share_cover=lambda: shared.append(1)
+    )
+    window = SettingsWindow(settings, style, _Lyrics(), commands)
+    button = _button(window, "Share cover...")
+
+    assert not button.isEnabled()
+    can[0] = True
+    window.refresh()
+    assert button.isEnabled()
+    button.click()
+    assert shared == [1]

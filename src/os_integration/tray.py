@@ -53,6 +53,8 @@ class TrayApp:
         on_open_settings: Callable[[], None] = lambda: None,
         icon_factory: Optional[Callable] = None,
         mascot: Optional[MascotControls] = None,
+        on_open_share: Optional[Callable[[], None]] = None,
+        can_share: Callable[[], bool] = lambda: False,
     ):
         self._app_state = app_state
         self._settings = settings
@@ -64,6 +66,8 @@ class TrayApp:
         self._on_restart = on_restart
         self._open_settings = on_open_settings
         self._mascot = mascot
+        self._open_share = on_open_share
+        self._can_share = can_share
         self._lock_sync_busy = False
         self._version = version
         self._wizard_thread: Optional[threading.Thread] = None
@@ -89,6 +93,12 @@ class TrayApp:
         return pystray.Menu(
             # default=True: a left click on the icon opens it too.
             pystray.MenuItem("Settings...", lambda icon, item: self._open_settings(), default=True),
+            pystray.MenuItem(
+                "Share cover...",
+                lambda icon, item: self._share(),
+                enabled=lambda item: self._can_share(),
+                visible=lambda item: self._open_share is not None,
+            ),
             pystray.MenuItem(self._pause_label, self._toggle_pause),
             pystray.MenuItem(
                 "Mascot",
@@ -123,7 +133,14 @@ class TrayApp:
             setup=lambda: self._setup(self._icon, None),
             restart=lambda: self._in_background(lambda: self._restart(self._icon, None), "restart"),
             exit=lambda: self._in_background(lambda: self._exit(self._icon, None), "exit"),
+            can_share=lambda: self._open_share is not None and self._can_share(),
+            share_cover=self._share,
         )
+
+    def _share(self) -> None:
+        # The menu may have been built while a track was on screen: checked again.
+        if self._open_share is not None and self._can_share():
+            self._open_share()
 
     @staticmethod
     def _in_background(fn: Callable[[], None], name: str) -> None:

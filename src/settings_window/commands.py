@@ -56,3 +56,6 @@ class AppCommands:
     setup: Callable[[], None]
     restart: Callable[[], None]
     exit: Callable[[], None]
+    # "Share cover": open only while a track with Spotify art is on the wallpaper.
+    can_share: Callable[[], bool] = lambda: False
+    share_cover: Callable[[], None] = lambda: None

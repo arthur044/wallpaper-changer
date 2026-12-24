@@ -1,0 +1,90 @@
+import subprocess
+from datetime import datetime
+from pathlib import Path
+
+from PIL import Image
+
+from src.share import output
+from src.share.output import save_card
+
+
+def _now():
+    return datetime(2026, 12, 24, 10, 30, 5)
+
+
+def test_save_card_names_the_file_by_date_and_time(tmp_path):
+    path = save_card(Image.new("RGB", (8, 8)), tmp_path / "Pictures", now=_now)
+
+    assert path == tmp_path / "Pictures" / "capa-20261224-103005.png"
+    assert Image.open(path).size == (8, 8)
+
+
+def test_save_card_never_overwrites(tmp_path):
+    first = save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+    second = save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+
+    assert first != second
+    assert second.name == "capa-20261224-103005-2.png"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["capa-20261224-103005-2.png", "capa-20261224-103005.png"]
+
+
+def test_pictures_dir_reads_xdg_user_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr(output.sys, "platform", "linux")
+    monkeypatch.setattr(
+        output.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=f"{tmp_path}/Imagens\n", stderr=""),
+    )
+
+    assert output.pictures_dir() == tmp_path / "Imagens"
+
+
+def test_pictures_dir_falls_back_when_xdg_answers_home(monkeypatch):
+    monkeypatch.setattr(output.sys, "platform", "linux")
+    monkeypatch.setattr(
+        output.subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=f"{Path.home()}\n", stderr=""),
+    )
+
+    assert output.pictures_dir() == Path.home() / "Pictures"
+
+
+def test_pictures_dir_falls_back_without_xdg_user_dir(monkeypatch):
+    monkeypatch.setattr(output.sys, "platform", "linux")
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError("xdg-user-dir")
+
+    monkeypatch.setattr(output.subprocess, "run", missing)
+
+    assert output.pictures_dir() == Path.home() / "Pictures"
+
+
+def test_wl_copy_sends_a_png(monkeypatch):
+    seen = {}
+
+    def fake_run(args, input=None, **kwargs):
+        seen["args"], seen["input"] = args, input
+        return subprocess.CompletedProcess(args, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(output.subprocess, "run", fake_run)
+
+    assert output.copy_with_wl_copy(Image.new("RGB", (4, 4))) is True
+    assert seen["args"] == ["wl-copy", "--type", "image/png"]
+    assert seen["input"].startswith(b"\x89PNG")
+
+
+def test_wl_copy_failure_is_reported(monkeypatch):
+    monkeypatch.setattr(
+        output.subprocess, "run", lambda args, **k: subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"no")
+    )
+
+    assert output.copy_with_wl_copy(Image.new("RGB", (4, 4))) is False
+
+
+def test_wl_copy_needs_a_wayland_session(monkeypatch):
+    monkeypatch.setattr(output.sys, "platform", "linux")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+
+    assert output.wl_copy_available() is False

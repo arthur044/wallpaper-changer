@@ -428,3 +428,37 @@ def test_the_mascot_item_toggles_it_and_shows_its_state():
     assert item.visible and item.checked is False
     item(tray._icon)
     assert mascot.visible is True and item.checked is True
+
+
+def _share_item(tray):
+    return next(i for i in tray._build_menu().items if i.text == "Share cover...")
+
+
+def test_share_item_is_hidden_without_a_share_dialog():
+    tray = _tray()
+
+    assert not _share_item(tray).visible
+    assert tray.commands().can_share() is False
+
+
+def test_share_item_follows_the_track_on_screen():
+    opened, on_screen = [], [False]
+    tray = _tray(on_open_share=lambda: opened.append(1), can_share=lambda: on_screen[0])
+    item = _share_item(tray)
+
+    assert item.visible and not item.enabled
+    on_screen[0] = True
+    assert item.enabled and tray.commands().can_share()
+
+    item(tray._icon)
+    tray.commands().share_cover()
+    assert opened == [1, 1]
+
+
+def test_share_does_nothing_once_the_track_is_gone():
+    opened = []
+    tray = _tray(on_open_share=lambda: opened.append(1), can_share=lambda: False)
+
+    tray.commands().share_cover()
+
+    assert opened == []

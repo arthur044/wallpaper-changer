@@ -15,6 +15,8 @@ from src.lyrics_widget.colors import TintHolder
 from src.lyrics_widget.qt_host import QtHost
 from src.settings_window.style_actions import StyleActions
 from src.settings_window.window import SettingsWindow
+from src.share.dialog import ShareDialog
+from src.share.service import ShareService
 from src.os_integration import lockscreen
 from src.os_integration import app_version
 from src.os_integration import frozen
@@ -44,7 +46,16 @@ def _build_client(settings):
     return Spotify(auth_manager=auth_manager)
 
 
-def _make_render_fn(settings, tint: Optional[TintHolder] = None, art_cache: Optional[AlbumArtCache] = None):
+def _make_render_fn(
+    settings,
+    tint: Optional[TintHolder] = None,
+    art_cache: Optional[AlbumArtCache] = None,
+    art_lock: Optional[threading.Lock] = None,
+):
+    # [art_lock] is shared with the share card: the art cache is not safe to
+    # use from two threads at once.
+    art_lock = art_lock if art_lock is not None else threading.Lock()
+
     def render(now_playing: NowPlaying) -> None:
         if not now_playing.art_url or not now_playing.album_id:
             logger.warning("No album art URL for track %s, skipping render", now_playing.track_id)
@@ -56,7 +67,8 @@ def _make_render_fn(settings, tint: Optional[TintHolder] = None, art_cache: Opti
         layout = compute_layout(snapshot)
         base_path = album_base_path(base_cache_key(now_playing.album_id, layout.canvas_size, snapshot))
         output_path = next_output_path()
-        album_color = render_for_now_playing(now_playing, snapshot, layout, base_path, output_path, art_cache)
+        with art_lock:
+            album_color = render_for_now_playing(now_playing, snapshot, layout, base_path, output_path, art_cache)
         if tint is not None:
             tint.set(album_color)  # the lyrics widget's background follows the album
         set_wallpaper(output_path, smooth=snapshot.smooth_transition)
@@ -147,16 +159,21 @@ def _run_app(settings) -> int:
         auth_manager = reauthenticate(settings.client_id, settings.redirect_uri, settings.scope)
         return Spotify(auth_manager=auth_manager)
 
+    art_cache = AlbumArtCache(album_art_dir())
+    art_lock = threading.Lock()
     poller = Poller(
         client=client,
         settings=settings,
         app_state=app_state,
-        render_fn=_make_render_fn(settings, album_tint, AlbumArtCache(album_art_dir())),
+        render_fn=_make_render_fn(settings, album_tint, art_cache, art_lock),
         reauth_fn=reauth,
         smtc_watcher=smtc_watcher,
         is_locked_fn=is_workstation_locked,
         track_index=TrackAlbumStore(track_index_file()),
     )
+
+    share = ShareService(poller.on_screen, settings, art_cache, art_lock)
+    qt_host.attach_share_dialog(lambda: ShareDialog(settings, save_settings, share))
 
     if smtc_watcher is not None:
         # Bounded wait so the poller's very first cycle already sees a live
@@ -214,6 +231,8 @@ def _run_app(settings) -> int:
         on_open_settings=qt_host.open_settings,
         icon_factory=tray_icon_factory,
         mascot=qt_host,
+        on_open_share=qt_host.open_share,
+        can_share=share.can_share,
     )
     tray_thread = qt_host.run_tray_in_thread(tray.run)
     qt_host.exec()  # blocks until Exit or Restart ends the tray loop
