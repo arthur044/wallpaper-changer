@@ -15,6 +15,8 @@ DEFAULT_SCOPE = "user-read-currently-playing user-read-playback-state"
 BACKGROUND_STYLES = ("solid", "mesh", "blur")
 ART_FRAMES = ("none", "single", "double")
 TEXT_CARDS = ("none", "glass")
+SHARE_FORMATS = ("story", "square")
+SHARE_STYLES = ("wallpaper", "custom")
 
 
 @dataclass
@@ -96,13 +98,29 @@ class Settings:
     mascot_geometry: Optional[dict] = None
     # Quantos pixels de tela por pixel do sprite, de 1 a 12.
     mascot_scale: int = 4
+    # Compartilhar capa: a faixa do wallpaper como imagem, "story" (1080x1920)
+    # ou "square" (1080x1080). Guarda a última escolha feita na prévia.
+    share_format: str = "story"
+    # "wallpaper" desenha com o estilo do wallpaper; "custom", com as chaves
+    # share_* abaixo (mesmos valores válidos das chaves do wallpaper). Nada
+    # disso entra na chave do cache da base: o share nunca grava nele.
+    share_style: str = "wallpaper"
+    share_background_style: str = "blur"
+    share_art_frame: str = "none"
+    share_art_glow: bool = True
+    share_text_card: str = "none"
+    share_blur_strength: int = 40
+    share_corner_radius: int = 24
 
     @classmethod
     def from_dict(cls, data: dict) -> "Settings":
         known_fields = {f.name for f in dataclasses.fields(cls)}
         filtered = {k: v for k, v in data.items() if k in known_fields}
-        if "blur_strength" in filtered:
-            filtered["blur_strength"] = _clamp_blur_strength(filtered["blur_strength"])
+        for key in ("blur_strength", "share_blur_strength"):
+            if key in filtered:
+                filtered[key] = _clamp_blur_strength(filtered[key], key)
+        if "share_corner_radius" in filtered:
+            filtered["share_corner_radius"] = _clamp_share_corner_radius(filtered["share_corner_radius"])
         for key in ("lyrics_widget_geometry", "mascot_geometry"):
             if key in filtered:
                 filtered[key] = _valid_widget_geometry(filtered[key], key)
@@ -127,6 +145,12 @@ _CHOICES = {
     "lyrics_widget_on_top": (True, False),
     "mascot_enabled": (True, False),
     "mascot_locked": (True, False),
+    "share_format": SHARE_FORMATS,
+    "share_style": SHARE_STYLES,
+    "share_background_style": BACKGROUND_STYLES,
+    "share_art_frame": ART_FRAMES,
+    "share_art_glow": (True, False),
+    "share_text_card": TEXT_CARDS,
 }
 
 
@@ -151,12 +175,26 @@ BLUR_STRENGTH_RANGE = (0, 100)
 _DEFAULT_BLUR_STRENGTH = 26
 
 
-def _clamp_blur_strength(value) -> int:
+def _clamp_blur_strength(value, key: str = "blur_strength") -> int:
     # bool é subclasse de int em Python: True não é uma intensidade.
     if isinstance(value, bool) or not isinstance(value, int):
-        logger.warning("Invalid blur_strength=%r in config, using default", value)
-        return _DEFAULT_BLUR_STRENGTH
+        logger.warning("Invalid %s=%r in config, using default", key, value)
+        return _SHARE_BLUR_STRENGTH if key == "share_blur_strength" else _DEFAULT_BLUR_STRENGTH
     low, high = BLUR_STRENGTH_RANGE
+    return min(high, max(low, value))
+
+
+_SHARE_BLUR_STRENGTH = 40
+# Raio dos cantos da arte no share, em px de uma imagem de 1080 de largura.
+SHARE_CORNER_RADIUS_RANGE = (0, 120)
+_DEFAULT_SHARE_CORNER_RADIUS = 24
+
+
+def _clamp_share_corner_radius(value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        logger.warning("Invalid share_corner_radius=%r in config, using default", value)
+        return _DEFAULT_SHARE_CORNER_RADIUS
+    low, high = SHARE_CORNER_RADIUS_RANGE
     return min(high, max(low, value))
 
 

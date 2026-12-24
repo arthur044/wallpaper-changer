@@ -167,3 +167,38 @@ def test_paused_without_force_leaves_the_wallpaper_alone(monkeypatch):
     poller._run_one_cycle()
 
     assert len(rendered) == 1
+
+
+def test_on_screen_is_none_before_the_first_render(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+
+    assert poller.on_screen() is None
+
+
+def test_on_screen_keeps_the_drawn_track_while_paused(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+    poller._smtc.snapshot = SmtcNowPlaying(
+        title="Home", artist="Dream Theater", album_title="Metropolis", album_artist="Dream Theater", is_playing=False
+    )
+    poller._run_one_cycle()
+
+    shown = poller.on_screen()
+
+    assert shown == _resolved()
+    # A copy: editing it changes nothing the poller holds.
+    shown.album_id = "other"
+    assert poller.on_screen().album_id == "a1"
+
+
+def test_on_screen_skips_a_failed_render(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+
+    def failing(now_playing):
+        raise RuntimeError("boom")
+
+    poller._render_fn = failing
+    poller._render(NowPlaying(True, "w2", "a2", "http://x/z.jpg", "Other", "Someone"))
+
+    assert poller.on_screen().album_id == "a1"
