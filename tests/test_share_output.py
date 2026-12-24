@@ -157,3 +157,21 @@ def test_save_card_reports_a_real_failure_without_a_second_try(tmp_path, monkeyp
     assert len(tries) == 1
     assert not list(tmp_path.glob("capa-*"))
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_save_card_without_hard_links_leaves_no_half_file(tmp_path, monkeypatch):
+    import pytest
+
+    def no_links(source, target):
+        raise OSError(errno.EPERM, "operation not permitted")
+
+    def disk_fills_up(src, dst):
+        dst.write(b"\x89PNG half")
+        raise OSError(errno.ENOSPC, "no space left on device")
+
+    monkeypatch.setattr(output.os, "link", no_links)
+    monkeypatch.setattr(output.shutil, "copyfileobj", disk_fills_up)
+
+    with pytest.raises(OSError):
+        save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+    assert list(tmp_path.iterdir()) == []

@@ -100,7 +100,12 @@ def _link_to_free_name(source: Path, directory: Path, stem: str) -> Path:
             else:
                 # Without hard links: created exclusively, so still never over a file.
                 with source.open("rb") as src, path.open("xb") as dst:
-                    shutil.copyfileobj(src, dst)
+                    try:
+                        shutil.copyfileobj(src, dst)
+                    except BaseException:
+                        dst.close()
+                        path.unlink()  # ours (created above): no half PNG left behind
+                        raise
             return path
         except FileExistsError:
             counter += 1
