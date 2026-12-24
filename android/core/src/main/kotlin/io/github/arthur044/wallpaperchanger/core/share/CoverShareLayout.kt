@@ -29,6 +29,8 @@ private const val GAP_ART_TO_TEXT_OF_HEIGHT = 0.035
 private const val GAP_BETWEEN_LINES_OF_HEIGHT = 0.012
 private const val TEXT_MAX_WIDTH_OF_WIDTH = 0.8
 private const val SHADOW_OFFSET_PX = 8f
+// _glass_frame_layer: max(1, round(canvas height / 540)).
+private const val FRAME_EDGE_DIVISOR = 540.0
 
 val CoverFormat.widthPx: Int get() = 1080
 val CoverFormat.heightPx: Int get() = when (this) {
@@ -95,5 +97,7 @@ fun coverShareLayout(format: CoverFormat, settings: Settings): WallpaperLayout {
             maxWidth = (width * TEXT_MAX_WIDTH_OF_WIDTH).toInt(),
             centerX = left + art / 2,
         ),
+        // Python's round() and rint() both round half to even.
+        frameEdgePx = maxOf(1.0, Math.rint(height / FRAME_EDGE_DIVISOR)).toFloat(),
     )
 }

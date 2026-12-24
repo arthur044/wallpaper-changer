@@ -15,9 +15,10 @@ enum class ShareFormat(val extension: String, val mimeType: String, val compress
 }
 
 /**
- * The share image on disk: one file at most, in the app's temporary (cache)
- * folder, never the album cache. Writing the next one deletes the previous
- * one, and opening the app deletes whatever is left ([clear]).
+ * The share images on disk: one file at most per kind (lyrics, cover), in the
+ * app's temporary (cache) folder, never the album cache. Writing the next one
+ * deletes the previous one of its kind, and opening the app deletes whatever
+ * is left ([clear]).
  */
 class ShareFiles(private val dir: File) {
 
@@ -27,12 +28,14 @@ class ShareFiles(private val dir: File) {
     }
 
     /**
-     * Replaces whatever is there with one new file written by [write]. A new
+     * Replaces the file of this [prefix] with one new file written by [write]. A new
      * name each time, so a receiving app never shows a stale copy. A failed
      * write leaves nothing behind.
      */
     fun replace(extension: String, prefix: String = NAME_PREFIX, write: (OutputStream) -> Unit): File {
-        clear()
+        // Only this feature's file: a cover share must not pull the lyrics
+        // image from under an app still reading it, nor the other way round.
+        dir.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
         dir.mkdirs()
         val file = File(dir, "$prefix${System.currentTimeMillis()}.$extension")
         try {

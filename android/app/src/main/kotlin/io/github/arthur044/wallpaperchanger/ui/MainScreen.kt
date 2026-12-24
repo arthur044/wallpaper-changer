@@ -178,7 +178,9 @@ fun MainScreen(
             update = update,
             updateConfirmationPending = pendingConfirmation != null,
             canShareLyrics = shareTarget != null,
-            canShareCover = shareTarget?.albumId != null,
+            // Art to draw from: an album and its Spotify art URL (the art store may
+            // hold it too, but without the URL a miss can't be told from no network).
+            canShareCover = shareTarget?.let { it.albumId != null && it.artUrl != null } == true,
         ),
         callbacks = MainCallbacks(
             onSyncEnabledChange = { on ->

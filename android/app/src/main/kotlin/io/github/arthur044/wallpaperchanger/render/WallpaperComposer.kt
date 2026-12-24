@@ -86,20 +86,34 @@ class WallpaperComposer(
     suspend fun drawUncached(nowPlaying: NowPlaying, layout: WallpaperLayout, settings: Settings): Bitmap {
         val albumId = nowPlaying.albumId
             ?: throw TrackNotDrawableException("Track ${nowPlaying.trackId} has no album")
+        return fromArt(nowPlaying, albumId) { bytes -> drawWhole(bytes, albumId, layout, settings, nowPlaying) }
+    }
+
+    /**
+     * [draw] on the album's art: the stored copy, or (none, or not an image)
+     * a fresh download, which is stored. [draw] throws IllegalArgumentException
+     * for bytes that are no image; a download like that is not kept.
+     */
+    private suspend fun <T> fromArt(nowPlaying: NowPlaying, albumId: String, draw: suspend (ByteArray) -> T): T {
         val stored = artStore?.let { withContext(io) { it.get(albumId) } }
         if (stored != null) {
             try {
-                return drawWhole(stored, albumId, layout, settings, nowPlaying)
+                return draw(stored)
             } catch (e: IllegalArgumentException) {
+                // Stored bytes that are no image (damaged): once more from the network.
                 Log.w(TAG, "Stored art for album $albumId is unreadable, downloading it again", e)
-                withContext(io) { artStore?.discard(albumId) }
+                withContext(io) { artStore.discard(albumId) }
             }
         }
-        val url = nowPlaying.artUrl ?: throw TrackNotDrawableException("Album $albumId has no art")
+        // Spotify does return albums with no images at all. Nothing to draw now
+        // and nothing to retry, so say which it is instead of failing like a
+        // download would: the engine skips the track rather than looping on it.
+        val url = nowPlaying.artUrl
+            ?: throw TrackNotDrawableException("Album $albumId has no art")
         val bytes = art.download(url)
         artStore?.let { withContext(io) { it.put(albumId, bytes) } }
         return try {
-            drawWhole(bytes, albumId, layout, settings, nowPlaying)
+            draw(bytes)
         } catch (e: IllegalArgumentException) {
             withContext(io) { artStore?.discard(albumId) } // not an image: keep nothing
             throw e
@@ -136,42 +150,9 @@ class WallpaperComposer(
         canvas: CanvasSpec,
         settings: Settings,
     ): CachedBase {
-        val stored = artStore?.let { withContext(io) { it.get(albumId) } }
-        val base = if (stored != null) {
-            try {
-                drawBase(stored, albumId, canvas, settings)
-            } catch (e: IllegalArgumentException) {
-                // Stored bytes that are no image (damaged): once more from the network.
-                Log.w(TAG, "Stored art for album $albumId is unreadable, downloading it again", e)
-                withContext(io) { artStore?.discard(albumId) }
-                downloadAndDraw(nowPlaying, albumId, canvas, settings)
-            }
-        } else {
-            downloadAndDraw(nowPlaying, albumId, canvas, settings)
-        }
+        val base = fromArt(nowPlaying, albumId) { bytes -> drawBase(bytes, albumId, canvas, settings) }
         withContext(io) { cache.put(key, base.base, base.sourceArtSidePx) }
         return base
-    }
-
-    private suspend fun downloadAndDraw(
-        nowPlaying: NowPlaying,
-        albumId: String,
-        canvas: CanvasSpec,
-        settings: Settings,
-    ): CachedBase {
-        // Spotify does return albums with no images at all. Nothing to draw now
-        // and nothing to retry, so say which it is instead of failing like a
-        // download would: the engine skips the track rather than looping on it.
-        val url = nowPlaying.artUrl
-            ?: throw TrackNotDrawableException("Album $albumId has no art")
-        val bytes = art.download(url)
-        artStore?.let { withContext(io) { it.put(albumId, bytes) } }
-        return try {
-            drawBase(bytes, albumId, canvas, settings)
-        } catch (e: IllegalArgumentException) {
-            withContext(io) { artStore?.discard(albumId) } // not an image: keep nothing
-            throw e
-        }
     }
 
     private suspend fun drawBase(bytes: ByteArray, albumId: String, canvas: CanvasSpec, settings: Settings): CachedBase {

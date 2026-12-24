@@ -64,11 +64,21 @@ class ShareFilesTest {
     }
 
     @Test
-    fun aCoverShareIsNamedCapaAndStillLeavesOneFile() {
-        files.replace("jpg") { it.write(1) }
+    fun aCoverShareLeavesThePendingLyricsImageAlone() {
+        val lyrics = files.replace("jpg") { it.write(1) }
         val cover = files.replace("jpg", ShareFiles.COVER_PREFIX) { it.write(2) }
 
         assertTrue(cover.name.startsWith("capa-"))
-        assertEquals(listOf(cover), onDisk())
+        assertEquals(setOf(lyrics, cover), onDisk().toSet())
+    }
+
+    @Test
+    fun theNextCoverShareDeletesThePreviousCover() {
+        val first = files.replace("jpg", ShareFiles.COVER_PREFIX) { it.write(1) }
+        Thread.sleep(2)
+        val second = files.replace("jpg", ShareFiles.COVER_PREFIX) { it.write(2) }
+
+        assertFalse(first.exists())
+        assertEquals(listOf(second), onDisk())
     }
 }

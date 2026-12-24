@@ -5,8 +5,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.arthur044.wallpaperchanger.core.NowPlaying
 import io.github.arthur044.wallpaperchanger.core.config.CoverFormat
 import io.github.arthur044.wallpaperchanger.core.config.CoverStyle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -142,5 +144,54 @@ class CoverShareModelTest {
         model.close()
 
         assertEquals(CoverUiState(), model.state.value)
+    }
+
+    @Test
+    fun aDrawOvertakenByANewChoiceNeverReplacesItsPreview() = runTest {
+        val storyGate = CompletableDeferred<Unit>()
+        val model = CoverShareModel(
+            scope = backgroundScope,
+            draw = { _, format, _ ->
+                if (format == CoverFormat.STORY) storyGate.await()
+                Bitmap.createBitmap(4, if (format == CoverFormat.STORY) 8 else 4, Bitmap.Config.ARGB_8888)
+            },
+            save = { File("capa-1.jpg") },
+            redrawDelayMs = 0,
+        )
+        model.open(airbag, CoverFormat.STORY, CoverStyle.WALLPAPER)
+        runCurrent() // the story draw is under way
+
+        model.choose(CoverFormat.SQUARE, CoverStyle.WALLPAPER)
+        runCurrent()
+        storyGate.complete(Unit)
+        runCurrent()
+
+        assertEquals(4, model.state.value.preview!!.height)
+        assertTrue(model.state.value.canShare)
+    }
+
+    @Test
+    fun nothingCanBeSharedWhileAChangeWaitsToBeDrawn() = runTest {
+        val model = CoverShareModel(
+            scope = backgroundScope,
+            draw = { _, _, _ -> Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888) },
+            save = { File("capa-1.jpg") },
+            redrawDelayMs = 1_000,
+        )
+        model.open(airbag, CoverFormat.STORY, CoverStyle.WALLPAPER)
+        runCurrent()
+        assertTrue(model.state.value.canShare)
+
+        model.choose(CoverFormat.SQUARE, CoverStyle.WALLPAPER)
+        advanceTimeBy(500)
+        runCurrent()
+        assertFalse(model.state.value.canShare)
+        model.share()
+        runCurrent()
+        assertNull(model.state.value.shareFile)
+
+        advanceTimeBy(600)
+        runCurrent()
+        assertTrue(model.state.value.canShare)
     }
 }

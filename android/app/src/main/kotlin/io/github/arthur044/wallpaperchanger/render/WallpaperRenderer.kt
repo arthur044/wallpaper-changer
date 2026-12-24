@@ -118,7 +118,7 @@ class WallpaperRenderer {
         // Shadow and glow keep the art's laid-out box: with a frame, that is the outer rim.
         if (glow != null) drawGlow(canvas, layout, glow) else drawShadow(canvas, layout)
         val artRect = framedArt(layout.art, frame)
-        drawFrame(canvas, artRect, frame, layout.cornerRadiusPx, frameEdgeWidth(w, h))
+        drawFrame(canvas, artRect, frame, layout.cornerRadiusPx, layout.frameEdgePx ?: frameEdgeWidth(w, h))
         drawArt(canvas, art, artRect, layout.cornerRadiusPx)
         return RenderedBase(bitmap)
     }

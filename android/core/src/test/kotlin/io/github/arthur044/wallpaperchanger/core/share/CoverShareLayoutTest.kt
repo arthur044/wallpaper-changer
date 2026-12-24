@@ -52,6 +52,13 @@ class CoverShareLayoutTest {
     }
 
     @Test
+    fun `frame edges are the desktop's round(height over 540)`() {
+        // _glass_frame_layer: 1920 / 540 = 3.56 -> 4 px; 1080 / 540 = 2 px.
+        assertEquals(4f, coverShareLayout(CoverFormat.STORY, Settings()).frameEdgePx)
+        assertEquals(2f, coverShareLayout(CoverFormat.SQUARE, Settings()).frameEdgePx)
+    }
+
+    @Test
     fun `art and text are centered top to bottom`() {
         for (format in CoverFormat.entries) {
             val layout = coverShareLayout(format, Settings())
