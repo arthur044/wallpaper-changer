@@ -1,3 +1,4 @@
+import errno
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -113,7 +114,7 @@ def test_save_card_takes_the_next_name_when_another_writer_wins(tmp_path, monkey
 
 def test_save_card_works_without_hard_links(tmp_path, monkeypatch):
     def no_links(source, target):
-        raise OSError("operation not supported")
+        raise OSError(errno.EPERM, "operation not permitted")
 
     monkeypatch.setattr(output.os, "link", no_links)
     (tmp_path / "capa-20261224-103005.png").write_bytes(b"old")
@@ -123,4 +124,36 @@ def test_save_card_works_without_hard_links(tmp_path, monkeypatch):
     assert path.name == "capa-20261224-103005-2.png"
     assert Image.open(path).size == (8, 8)
     assert (tmp_path / "capa-20261224-103005.png").read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_save_card_without_hard_links_never_overwrites_a_late_file(tmp_path, monkeypatch):
+    def no_links(source, target):
+        # The name gets taken right after the link fails.
+        Path(target).write_bytes(b"late") if Path(target).name.endswith("103005.png") else None
+        raise OSError(errno.EXDEV, "cross-device link")
+
+    monkeypatch.setattr(output.os, "link", no_links)
+
+    path = save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+
+    assert path.name == "capa-20261224-103005-2.png"
+    assert (tmp_path / "capa-20261224-103005.png").read_bytes() == b"late"
+
+
+def test_save_card_reports_a_real_failure_without_a_second_try(tmp_path, monkeypatch):
+    import pytest
+
+    tries = []
+
+    def full_disk(source, target):
+        tries.append(target)
+        raise OSError(errno.ENOSPC, "no space left on device")
+
+    monkeypatch.setattr(output.os, "link", full_disk)
+
+    with pytest.raises(OSError):
+        save_card(Image.new("RGB", (8, 8)), tmp_path, now=_now)
+    assert len(tries) == 1
+    assert not list(tmp_path.glob("capa-*"))
     assert not list(tmp_path.glob("*.tmp"))

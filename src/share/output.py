@@ -1,6 +1,7 @@
 """Where a share card goes: a PNG in the user's Pictures folder, or the
 clipboard through wl-copy when Qt can't reach the Wayland one."""
 
+import errno
 import logging
 import os
 import shutil
@@ -81,23 +82,36 @@ def save_card(image: Image.Image, directory: Path, now: Callable[[], datetime] =
     return path
 
 
+# What os.link raises where the file system has no hard links (FAT, some
+# network shares): EPERM, EXDEV, ENOTSUP/EOPNOTSUPP, EMLINK, and on Windows
+# ERROR_INVALID_FUNCTION. Anything else (EACCES, ENOSPC, EIO) is a real failure.
+_NO_HARD_LINKS = {errno.EPERM, errno.EXDEV, errno.EMLINK, errno.ENOTSUP, getattr(errno, "EOPNOTSUPP", errno.ENOTSUP)}
+_WINDOWS_INVALID_FUNCTION = 1
+
+
 def _link_to_free_name(source: Path, directory: Path, stem: str) -> Path:
     counter = 1
+    linking = True
     while True:
         path = directory / (f"{stem}.png" if counter == 1 else f"{stem}-{counter}.png")
         try:
-            os.link(source, path)
+            if linking:
+                os.link(source, path)
+            else:
+                # Without hard links: created exclusively, so still never over a file.
+                with source.open("rb") as src, path.open("xb") as dst:
+                    shutil.copyfileobj(src, dst)
             return path
         except FileExistsError:
             counter += 1
-        except OSError:
-            # A file system without hard links (FAT, some network shares):
-            # checked, then copied, which is as close as it gets there.
-            if path.exists():
-                counter += 1
-                continue
-            shutil.copyfile(source, path)
-            return path
+        except OSError as exc:
+            if not linking or not _lacks_hard_links(exc):
+                raise
+            linking = False
+
+
+def _lacks_hard_links(exc: OSError) -> bool:
+    return exc.errno in _NO_HARD_LINKS or getattr(exc, "winerror", None) == _WINDOWS_INVALID_FUNCTION
 
 
 def png_bytes(image: Image.Image) -> bytes:
