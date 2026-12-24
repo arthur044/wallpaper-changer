@@ -54,6 +54,19 @@ data class Settings(
     // Android only: show the wallpaper through the app's own live wallpaper,
     // which fades between images; a static wallpaper blinks black on every change.
     @SerialName("smooth_transition") val smoothTransition: Boolean = false,
+    // "Share cover": the track on the wallpaper as an image to post. The last
+    // format picked on its screen, and the look: the wallpaper's own, or the
+    // share_* overrides below (same values as the wallpaper's keys). None of
+    // these is in baseCacheKey: the share image is never cached.
+    @SerialName("share_format") val shareFormat: CoverFormat = CoverFormat.STORY,
+    @SerialName("share_style") val shareStyle: CoverStyle = CoverStyle.WALLPAPER,
+    @SerialName("share_background_style") val shareBackgroundStyle: BackgroundStyle = BackgroundStyle.BLUR,
+    @SerialName("share_art_frame") val shareArtFrame: ArtFrame = ArtFrame.NONE,
+    @SerialName("share_art_glow") val shareArtGlow: Boolean = true,
+    @SerialName("share_text_card") val shareTextCard: TextCard = TextCard.NONE,
+    @SerialName("share_blur_strength") val shareBlurStrength: Int = DEFAULT_SHARE_BLUR_STRENGTH,
+    // Pixels of the 1080-wide share image, as on the desktop (not scaled like corner_radius).
+    @SerialName("share_corner_radius") val shareCornerRadius: Int = DEFAULT_SHARE_CORNER_RADIUS,
 ) {
     val webApiPollInterval: Duration get() = webApiPollIntervalSeconds.seconds
 
@@ -66,6 +79,8 @@ data class Settings(
         shadowBlurRadius = shadowBlurRadius.coerceIn(BLUR_RADIUS_RANGE),
         artOffsetYPct = artOffsetYPct.clampOr(ART_OFFSET_Y_PCT_RANGE, DEFAULTS.artOffsetYPct),
         blurStrength = blurStrength.coerceIn(BLUR_STRENGTH_RANGE),
+        shareBlurStrength = shareBlurStrength.coerceIn(BLUR_STRENGTH_RANGE),
+        shareCornerRadius = shareCornerRadius.coerceIn(SHARE_CORNER_RADIUS_RANGE),
     )
 
     companion object {
@@ -76,6 +91,10 @@ data class Settings(
         val ART_OFFSET_Y_PCT_RANGE = -0.4..0.4
         val BLUR_STRENGTH_RANGE = 0..100
         const val DEFAULT_BLUR_STRENGTH = 26
+        // The desktop's SHARE_CORNER_RADIUS_RANGE and share defaults.
+        val SHARE_CORNER_RADIUS_RANGE = 0..120
+        const val DEFAULT_SHARE_BLUR_STRENGTH = 40
+        const val DEFAULT_SHARE_CORNER_RADIUS = 24
 
         private val DEFAULTS = Settings()
     }

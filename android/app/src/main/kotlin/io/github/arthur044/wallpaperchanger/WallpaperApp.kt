@@ -12,6 +12,7 @@ import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsPrefetch
 import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsSlot
 import io.github.arthur044.wallpaperchanger.core.render.CanvasSpec
 import io.github.arthur044.wallpaperchanger.share.LyricsShare
+import io.github.arthur044.wallpaperchanger.share.CoverShare
 import io.github.arthur044.wallpaperchanger.share.ShareFiles
 import io.github.arthur044.wallpaperchanger.share.ShareRenderer
 import kotlinx.coroutines.flow.first
@@ -140,6 +141,13 @@ class AppContainer(app: Application) {
         renderer = ShareRenderer(renderer),
         files = ShareFiles.forApp(app),
         canvas = ::currentCanvas,
+        settings = { settings.settings.first() },
+    )
+
+    /** "Share cover" images, drawn apart from the wallpaper's cache; same one temporary file. */
+    val coverShare = CoverShare(
+        composer = composer,
+        files = ShareFiles.forApp(app),
         settings = { settings.settings.first() },
     )
 

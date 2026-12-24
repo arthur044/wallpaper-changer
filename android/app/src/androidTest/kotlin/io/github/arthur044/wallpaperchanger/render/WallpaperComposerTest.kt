@@ -6,7 +6,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.arthur044.wallpaperchanger.core.NowPlaying
 import io.github.arthur044.wallpaperchanger.core.cache.AlbumArtStore
+import io.github.arthur044.wallpaperchanger.core.config.BackgroundStyle
+import io.github.arthur044.wallpaperchanger.core.config.CoverFormat
+import io.github.arthur044.wallpaperchanger.core.config.CoverStyle
 import io.github.arthur044.wallpaperchanger.core.config.Settings
+import io.github.arthur044.wallpaperchanger.core.share.coverShareLayout
+import io.github.arthur044.wallpaperchanger.core.share.coverShareSettings
 import io.github.arthur044.wallpaperchanger.core.render.CanvasSpec
 import io.github.arthur044.wallpaperchanger.core.render.PixelRect
 import io.github.arthur044.wallpaperchanger.core.spotify.ArtSource
@@ -44,6 +49,45 @@ class WallpaperComposerTest {
     fun clean() {
         dir.deleteRecursively()
         artDir.deleteRecursively()
+    }
+
+    // --- "share cover": drawn whole, never through the base cache --------------
+
+    @Test
+    fun theCoverImageHasTheShareSizeAndLeavesTheBaseCacheAlone() = runTest {
+        val story = coverShareLayout(CoverFormat.STORY, Settings())
+        val image = storing.drawUncached(airbag, story, Settings())
+
+        assertEquals(1080, image.width)
+        assertEquals(1920, image.height)
+        assertTrue("no base written", dir.listFiles().isNullOrEmpty())
+        assertEquals(1, art.downloads)
+    }
+
+    @Test
+    fun theCoverImageReusesTheStoredArt() = runTest {
+        val square = coverShareLayout(CoverFormat.SQUARE, Settings())
+        storing.drawUncached(airbag, square, Settings())
+        val again = storing.drawUncached(airbag, square, Settings())
+
+        assertEquals(1080, again.height)
+        assertEquals(1, art.downloads)
+    }
+
+    @Test
+    fun theCoverImageDoesNotEvictTheWallpaperBase() = runTest {
+        storing.compose(airbag, phone, Settings())
+        val before = dir.listFiles()!!.map { it.name }.toSet()
+        val custom = coverShareSettings(Settings(shareBackgroundStyle = BackgroundStyle.MESH), CoverStyle.CUSTOM)
+        storing.drawUncached(airbag, coverShareLayout(CoverFormat.STORY, custom), custom)
+
+        assertEquals(before, dir.listFiles()!!.map { it.name }.toSet())
+        assertTrue(storing.compose(lucky, phone, Settings()).reusedBase)
+    }
+
+    @Test(expected = TrackNotDrawableException::class)
+    fun aCoverWithoutAnAlbumIsNotDrawable() = runTest {
+        storing.drawUncached(airbag.copy(albumId = null), coverShareLayout(CoverFormat.STORY, Settings()), Settings())
     }
 
     @Test

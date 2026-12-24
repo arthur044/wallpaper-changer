@@ -32,6 +32,12 @@ data class WallpaperLayout(
     val shadowOffsetYPx: Float,
     /** Null when track info is off, or when there's no room for it. */
     val text: TextLayout?,
+    /**
+     * Width of the glass frame's hairline edges; null for the wallpaper's own
+     * (the desktop's round(height / 540), from the short side here). The share
+     * cover gives the desktop's value for its canvas.
+     */
+    val frameEdgePx: Float? = null,
 )
 
 /**

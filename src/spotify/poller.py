@@ -1,3 +1,4 @@
+import dataclasses
 import logging
 import time
 from typing import Callable, Dict, Optional, Tuple
@@ -118,6 +119,13 @@ class Poller:
 
     def set_client(self, client: Spotify) -> None:
         self._client = client
+
+    def on_screen(self) -> Optional[NowPlaying]:
+        """The track the wallpaper shows, playing or paused; None before the
+        first render. Safe from any thread: the poller only ever swaps in a
+        whole new NowPlaying, and the caller gets its own copy."""
+        shown = self._last_rendered
+        return dataclasses.replace(shown) if shown is not None else None
 
     def run_forever(self) -> None:
         while not self._app_state.stop_event.is_set():
@@ -363,7 +371,11 @@ class Poller:
         try:
             self._render_fn(now_playing)
             self._last_rendered_track_id = now_playing.track_id
-            self._last_rendered = now_playing
+            # The render function skips a track without Spotify art and leaves
+            # the wallpaper as it was: what is on screen is still the last one.
+            # Keep in step with the skip check of render_fn in main.py.
+            if now_playing.album_id and now_playing.art_url:
+                self._last_rendered = now_playing
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
             self._last_render_failed = True
             logger.exception("Render pipeline failed: %s", exc)

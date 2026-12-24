@@ -167,3 +167,64 @@ def test_paused_without_force_leaves_the_wallpaper_alone(monkeypatch):
     poller._run_one_cycle()
 
     assert len(rendered) == 1
+
+
+def test_on_screen_is_none_before_the_first_render(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+
+    assert poller.on_screen() is None
+
+
+def test_on_screen_keeps_the_drawn_track_while_paused(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+    poller._smtc.snapshot = SmtcNowPlaying(
+        title="Home", artist="Dream Theater", album_title="Metropolis", album_artist="Dream Theater", is_playing=False
+    )
+    poller._run_one_cycle()
+
+    shown = poller.on_screen()
+
+    assert shown == _resolved()
+    # A copy: editing it changes nothing the poller holds.
+    shown.album_id = "other"
+    assert poller.on_screen().album_id == "a1"
+
+
+def test_on_screen_skips_a_failed_render(monkeypatch):
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+
+    def failing(now_playing):
+        raise RuntimeError("boom")
+
+    poller._render_fn = failing
+    poller._render(NowPlaying(True, "w2", "a2", "http://x/z.jpg", "Other", "Someone"))
+
+    assert poller.on_screen().album_id == "a1"
+
+
+def test_on_screen_ignores_a_track_the_render_skipped_for_lack_of_art(monkeypatch):
+    # main's render function returns without drawing when there is no
+    # Spotify art: the wallpaper, and so on_screen(), keeps the last track.
+    poller, _, _, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._render(_resolved())
+
+    poller._render(NowPlaying(True, "w2", None, None, "Podcast", "Someone"))
+
+    assert poller.on_screen().album_id == "a1"
+
+
+def test_force_sync_after_a_skipped_track_redraws_the_one_on_screen(monkeypatch):
+    # Y drawn, then a track without Spotify art skipped by the render
+    # function: the wallpaper still shows Y, so a forced redraw draws Y.
+    poller, app_state, rendered, _ = _poller(monkeypatch, lambda n: _resolved())
+    poller._run_one_cycle()
+    shown = rendered[0]
+    poller._render(NowPlaying(True, "w2", None, None, "Podcast", "Someone"))
+    poller._smtc.snapshot = _paused()
+
+    _force(poller, app_state)
+    poller._run_one_cycle()
+
+    assert rendered[-1] == shown

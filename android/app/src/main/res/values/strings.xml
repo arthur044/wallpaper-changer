@@ -141,4 +141,13 @@
     <string name="share_source">Lyrics from LRCLIB</string>
     <string name="share_action">Share</string>
     <string name="share_sheet_failed">Couldn\'t open the share options on this phone.</string>
+    <string name="cover_button">Share cover</string>
+    <string name="cover_title">Share cover</string>
+    <string name="cover_format">Format</string>
+    <string name="cover_format_story">Story (9:16)</string>
+    <string name="cover_format_square">Square (1:1)</string>
+    <string name="cover_style">Style</string>
+    <string name="cover_style_wallpaper">Like the wallpaper</string>
+    <string name="cover_style_custom">Custom</string>
+    <string name="cover_failed">Couldn\'t prepare the image. Check your connection and try again.</string>
 </resources>

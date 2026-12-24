@@ -124,4 +124,56 @@ class SettingsSerializerTest {
         assertThrows<CorruptionException> { decode("""{"client_id": """) }
         assertThrows<CorruptionException> { decode("") }
     }
+
+    @Test
+    fun `share keys default to the desktop's`() {
+        val s = Settings()
+        assertEquals(CoverFormat.STORY, s.shareFormat)
+        assertEquals(CoverStyle.WALLPAPER, s.shareStyle)
+        assertEquals(BackgroundStyle.BLUR, s.shareBackgroundStyle)
+        assertEquals(ArtFrame.NONE, s.shareArtFrame)
+        assertEquals(true, s.shareArtGlow)
+        assertEquals(TextCard.NONE, s.shareTextCard)
+        assertEquals(40, s.shareBlurStrength)
+        assertEquals(24, s.shareCornerRadius)
+    }
+
+    @Test
+    fun `reads the desktop's share keys`() = runTest {
+        val s = decode(
+            """{"share_format": "square", "share_style": "custom", "share_background_style": "mesh",
+               "share_art_frame": "double", "share_art_glow": false, "share_text_card": "glass",
+               "share_blur_strength": 80, "share_corner_radius": 0}""",
+        )
+        assertEquals(CoverFormat.SQUARE, s.shareFormat)
+        assertEquals(CoverStyle.CUSTOM, s.shareStyle)
+        assertEquals(BackgroundStyle.MESH, s.shareBackgroundStyle)
+        assertEquals(ArtFrame.DOUBLE, s.shareArtFrame)
+        assertEquals(false, s.shareArtGlow)
+        assertEquals(TextCard.GLASS, s.shareTextCard)
+        assertEquals(80, s.shareBlurStrength)
+        assertEquals(0, s.shareCornerRadius)
+    }
+
+    @Test
+    fun `unknown share choices fall back and share numbers are clamped`() = runTest {
+        val s = decode(
+            """{"share_format": "landscape", "share_style": "mine", "share_background_style": "plasma",
+               "share_blur_strength": 500, "share_corner_radius": 999}""",
+        )
+        assertEquals(CoverFormat.STORY, s.shareFormat)
+        assertEquals(CoverStyle.WALLPAPER, s.shareStyle)
+        assertEquals(BackgroundStyle.BLUR, s.shareBackgroundStyle)
+        assertEquals(100, s.shareBlurStrength)
+        assertEquals(120, s.shareCornerRadius)
+        assertEquals(0, decode("""{"share_corner_radius": -5}""").shareCornerRadius)
+    }
+
+    @Test
+    fun `writes the share keys under the desktop names`() = runTest {
+        val json = encode(Settings(shareFormat = CoverFormat.SQUARE, shareStyle = CoverStyle.CUSTOM))
+        assertTrue(json.contains("\"share_format\": \"square\""), json)
+        assertTrue(json.contains("\"share_style\": \"custom\""), json)
+        assertTrue(json.contains("\"share_corner_radius\": 24"), json)
+    }
 }

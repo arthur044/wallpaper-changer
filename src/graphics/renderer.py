@@ -274,14 +274,16 @@ def _font_sizes(canvas_height: int) -> Tuple[int, int]:
     return max(24, int(canvas_height * 0.035)), max(18, int(canvas_height * 0.024))
 
 
-def _text_band(layout: ArtLayout) -> Tuple[int, int, int, int]:
-    """The box the track text can occupy: below the art, _TEXT_MAX_WIDTH_PCT wide."""
+def _text_band(layout: ArtLayout, type_height: Optional[int] = None) -> Tuple[int, int, int, int]:
+    """The box the track text can occupy: below the art, _TEXT_MAX_WIDTH_PCT wide.
+    [type_height] is the height the text is sized by (see _draw_track_info)."""
     canvas_width, canvas_height = layout.canvas_size
-    title_size, artist_size = _font_sizes(canvas_height)
+    scale = type_height or canvas_height
+    title_size, artist_size = _font_sizes(scale)
     half_width = int(canvas_width * _TEXT_MAX_WIDTH_PCT) // 2
     center_x = layout.art_position[0] + layout.art_size // 2
-    top = layout.art_position[1] + layout.art_size + int(canvas_height * 0.035)
-    bottom = top + title_size + int(canvas_height * 0.012) + artist_size
+    top = layout.art_position[1] + layout.art_size + int(scale * 0.035)
+    bottom = top + title_size + int(scale * 0.012) + artist_size
     return (
         max(0, center_x - half_width),
         min(top, canvas_height - 1),
@@ -303,15 +305,20 @@ class _TextLine:
 
 
 def _layout_track_info(
-    draw: ImageDraw.ImageDraw, layout: ArtLayout, track_name: Optional[str], artist_name: Optional[str]
+    draw: ImageDraw.ImageDraw,
+    layout: ArtLayout,
+    track_name: Optional[str],
+    artist_name: Optional[str],
+    type_height: Optional[int] = None,
 ) -> List[_TextLine]:
     """Title and artist, truncated and centered below the art; [] if there's no text."""
     canvas_width, canvas_height = layout.canvas_size
+    scale = type_height or canvas_height
     max_width = int(canvas_width * _TEXT_MAX_WIDTH_PCT)
     center_x = layout.art_position[0] + layout.art_size // 2
 
-    title_size, artist_size = _font_sizes(canvas_height)
-    y = layout.art_position[1] + layout.art_size + int(canvas_height * 0.035)
+    title_size, artist_size = _font_sizes(scale)
+    y = layout.art_position[1] + layout.art_size + int(scale * 0.035)
 
     lines = []
     if track_name:
@@ -319,7 +326,7 @@ def _layout_track_info(
         text = _truncate_to_width(draw, track_name, font, max_width)
         bbox = draw.textbbox((0, 0), text, font=font)
         lines.append(_TextLine(text, font, (center_x - (bbox[2] - bbox[0]) // 2, y)))
-        y += (bbox[3] - bbox[1]) + int(canvas_height * 0.012)
+        y += (bbox[3] - bbox[1]) + int(scale * 0.012)
 
     if artist_name:
         font = _load_font(artist_size, bold=False)
@@ -340,11 +347,14 @@ def _ink_bounds(draw: ImageDraw.ImageDraw, lines: List[_TextLine]) -> Tuple[int,
     )
 
 
-def _card_box(ink: Tuple[int, int, int, int], canvas_size: Tuple[int, int]) -> Tuple[int, int, int, int]:
+def _card_box(
+    ink: Tuple[int, int, int, int], canvas_size: Tuple[int, int], type_height: Optional[int] = None
+) -> Tuple[int, int, int, int]:
     """The glass card: the text's ink box plus padding, kept on the canvas."""
     width, height = canvas_size
-    pad_x = max(12, int(height * _CARD_PAD_X_PCT))
-    pad_y = max(8, int(height * _CARD_PAD_Y_PCT))
+    scale = type_height or height
+    pad_x = max(12, int(scale * _CARD_PAD_X_PCT))
+    pad_y = max(8, int(scale * _CARD_PAD_Y_PCT))
     return (
         max(0, ink[0] - pad_x),
         max(0, ink[1] - pad_y),
@@ -359,24 +369,28 @@ def _draw_track_info(
     text_card: str,
     track_name: Optional[str],
     artist_name: Optional[str],
+    type_height: Optional[int] = None,
 ) -> None:
+    """Title and artist below the art. Text, gaps and card are sized by the
+    canvas height, or by [type_height] when given: the share card sizes its
+    text alike in story and square, which differ in height."""
     draw = ImageDraw.Draw(canvas)
-    lines = _layout_track_info(draw, layout, track_name, artist_name)
+    lines = _layout_track_info(draw, layout, track_name, artist_name, type_height)
     if not lines:
         return
 
     if text_card == "glass":
-        canvas_height = layout.canvas_size[1]
-        card = _card_box(_ink_bounds(draw, lines), layout.canvas_size)
+        scale = type_height or layout.canvas_size[1]
+        card = _card_box(_ink_bounds(draw, lines), layout.canvas_size, type_height)
         frost(
             canvas,
             card,
-            blur=max(6, int(canvas_height * _CARD_BLUR_PCT)),
-            radius=max(6, int(canvas_height * _CARD_RADIUS_PCT)),
+            blur=max(6, int(scale * _CARD_BLUR_PCT)),
+            radius=max(6, int(scale * _CARD_RADIUS_PCT)),
         )
         behind_text = card
     else:
-        behind_text = _text_band(layout)
+        behind_text = _text_band(layout, type_height)
     # Sampled from what is actually behind the text: a gradient background
     # has no single color, and a card changes what the text sits on.
     color = _text_color_for_background(_average_color(canvas, behind_text))

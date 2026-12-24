@@ -35,6 +35,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.arthur044.wallpaperchanger.AppContainer
 import io.github.arthur044.wallpaperchanger.BuildConfig
 import io.github.arthur044.wallpaperchanger.R
+import io.github.arthur044.wallpaperchanger.share.CoverShareViewModel
 import io.github.arthur044.wallpaperchanger.share.LyricsShareViewModel
 import io.github.arthur044.wallpaperchanger.share.shareImageIntent
 import io.github.arthur044.wallpaperchanger.core.lyrics.shareTarget
@@ -53,6 +54,7 @@ import kotlinx.coroutines.withContext
 fun MainScreen(
     container: AppContainer,
     share: LyricsShareViewModel,
+    cover: CoverShareViewModel,
     onConnect: () -> Unit,
     onOpenDebug: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,6 +135,35 @@ fun MainScreen(
         return
     }
 
+    val coverState by cover.state.collectAsState()
+    if (coverState.open) {
+        BackHandler(onBack = cover::close)
+        val chooserTitle = stringResource(R.string.cover_title)
+        coverState.shareFile?.let { file ->
+            LaunchedEffect(file) {
+                runCatching { context.startActivity(shareImageIntent(context, file, container.coverShare.format, chooserTitle)) }
+                    .onSuccess { cover.onShareSheetShown() }
+                    .onFailure { e ->
+                        Log.w("CoverShare", "Could not open the share sheet", e)
+                        cover.onShareSheetFailed()
+                    }
+            }
+        }
+        val look = settings ?: return
+        CoverShareScreen(
+            state = coverState,
+            settings = look,
+            callbacks = CoverShareCallbacks(
+                onBack = cover::close,
+                onChoose = cover::choose,
+                onLookChange = cover::changeLook,
+                onShare = cover::share,
+            ),
+            modifier = modifier,
+        )
+        return
+    }
+
     val current = settings ?: return // first read of the settings file
     MainContent(
         state = MainUiState(
@@ -147,6 +178,9 @@ fun MainScreen(
             update = update,
             updateConfirmationPending = pendingConfirmation != null,
             canShareLyrics = shareTarget != null,
+            // Art to draw from: an album and its Spotify art URL (the art store may
+            // hold it too, but without the URL a miss can't be told from no network).
+            canShareCover = shareTarget?.let { it.albumId != null && it.artUrl != null } == true,
         ),
         callbacks = MainCallbacks(
             onSyncEnabledChange = { on ->
@@ -192,6 +226,7 @@ fun MainScreen(
             onConnect = onConnect,
             onOpenDebug = onOpenDebug,
             onShareLyrics = { shareTarget?.let(share::open) },
+            onShareCover = { shareTarget?.let(cover::open) },
             update = UpdateCallbacks(
                 onUpdate = container.updates::update,
                 onSelectBranch = container.updates::selectBranch,

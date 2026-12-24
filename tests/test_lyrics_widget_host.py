@@ -453,6 +453,39 @@ def test_open_settings_without_a_window_does_nothing(host):
     _exec_with_watchdog(host)
 
 
+
+def test_open_share_from_the_tray_thread_shows_one_dialog_on_the_qt_thread(host):
+    built = []
+
+    class _Dialog(QWidget):
+        def showEvent(self, event):  # noqa: N802 - Qt override
+            built.append("shown")
+            super().showEvent(event)
+
+    def factory():
+        built.append(("built", threading.current_thread() is threading.main_thread()))
+        return _Dialog()
+
+    host.attach_share_dialog(factory)
+
+    def from_tray_thread():
+        host.open_share()
+        host.open_share()  # the second click reuses the dialog
+        host.request_quit()
+
+    threading.Thread(target=from_tray_thread).start()
+    _exec_with_watchdog(host)
+
+    assert built[0] == ("built", True)
+    assert built.count(("built", True)) == 1
+
+
+def test_open_share_without_a_dialog_does_nothing(host):
+    threading.Thread(target=lambda: (host.open_share(), host.request_quit())).start()
+
+    _exec_with_watchdog(host)
+
+
 # --- the mascot ---------------------------------------------------------------
 
 

@@ -78,6 +78,7 @@ class SettingsWindow(QWidget):
         row = QHBoxLayout()
         self._pause = self._button(row, "Pause", self._commands.toggle_pause)
         self._button(row, "Sync now", self._commands.force_sync)
+        self._share = self._button(row, "Share cover...", self._commands.share_cover)
         row.addStretch(1)
         return row
 
@@ -204,6 +205,7 @@ class SettingsWindow(QWidget):
         """Shows the current state; changes made elsewhere land here too."""
         s, c = self._settings, self._commands
         self._pause.setText("Resume" if c.is_paused() else "Pause")
+        self._share.setEnabled(c.can_share())
         self._backgrounds[s.background_style].setChecked(True)
         self._frames[s.art_frame].setChecked(True)
         self._glow.setChecked(s.art_glow)

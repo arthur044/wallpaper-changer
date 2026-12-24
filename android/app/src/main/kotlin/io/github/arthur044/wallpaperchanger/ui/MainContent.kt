@@ -64,6 +64,8 @@ data class MainUiState(
     val updateConfirmationPending: Boolean = false,
     /** A track is on the wallpaper, so its lyrics can be shared. */
     val canShareLyrics: Boolean = false,
+    /** A track with Spotify art is on the wallpaper (the same track the lyrics share uses). */
+    val canShareCover: Boolean = false,
 )
 
 class MainCallbacks(
@@ -82,6 +84,7 @@ class MainCallbacks(
     val onConnect: () -> Unit = {},
     val onOpenDebug: () -> Unit = {},
     val onShareLyrics: () -> Unit = {},
+    val onShareCover: () -> Unit = {},
     val update: UpdateCallbacks = UpdateCallbacks(),
 )
 
@@ -158,6 +161,12 @@ private fun StatusCard(state: MainUiState, callbacks: MainCallbacks) {
                     onClick = callbacks.onShareLyrics,
                     modifier = Modifier.fillMaxWidth().testTag(TAG_SHARE_LYRICS),
                 ) { Text(stringResource(R.string.share_lyrics_button)) }
+            }
+            if (state.canShareCover) {
+                OutlinedButton(
+                    onClick = callbacks.onShareCover,
+                    modifier = Modifier.fillMaxWidth().testTag(TAG_SHARE_COVER),
+                ) { Text(stringResource(R.string.cover_button)) }
             }
         }
     }
@@ -371,6 +380,7 @@ private val ART_SIZE = 88.dp
 internal const val TAG_STATUS = "status"
 internal const val TAG_SYNC_SWITCH = "syncSwitch"
 internal const val TAG_SHARE_LYRICS = "shareLyrics"
+internal const val TAG_SHARE_COVER = "shareCover"
 internal const val TAG_ART_SIZE = "artSize"
 internal const val TAG_CORNERS = "corners"
 internal const val TAG_SHADOW = "shadow"
