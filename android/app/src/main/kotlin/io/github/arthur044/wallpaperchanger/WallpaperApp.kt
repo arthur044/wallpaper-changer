@@ -78,11 +78,18 @@ class AppContainer(app: Application) {
 
     val renderer = WallpaperRenderer()
 
+    /**
+     * The official covers and their colors. One instance for the process: its
+     * lock is per instance, so a second one on the same directory could trim
+     * or rewrite a file the first is reading.
+     */
+    val albumArtStore = AlbumArtStore(File(app.cacheDir, "album_art"))
+
     val composer = WallpaperComposer(
         artDownloader,
         renderer,
         AlbumBaseCache(File(app.cacheDir, "album_bases")),
-        AlbumArtStore(File(app.cacheDir, "album_art")),
+        albumArtStore,
     )
 
     val applier = WallpaperApplier(SystemWallpaperPort(app))
