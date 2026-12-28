@@ -70,11 +70,18 @@ class PinnedThemeStore(private val dir: File) {
             write(themeFile, json.encodeToString(StoredTheme.serializer(), stored).encodeToByteArray())
     }
 
+    /**
+     * Removes the theme. False when a file could not be deleted: the theme
+     * file goes first, so a theme may still be on disk only if that one failed.
+     */
     @Synchronized
-    fun clear() {
-        themeFile.delete()
-        artFile.delete()
+    fun clear(): Boolean {
+        val themeGone = deleted(themeFile)
+        val artGone = deleted(artFile)
+        return themeGone && artGone
     }
+
+    private fun deleted(file: File): Boolean = file.delete() || !file.exists()
 
     private val themeFile get() = File(dir, THEME_FILE)
     private val artFile get() = File(dir, ART_FILE)

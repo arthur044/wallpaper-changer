@@ -93,9 +93,14 @@ class PinnedThemeRepository(
         return PinResult.Pinned(theme)
     }
 
-    suspend fun clear() = lock.withLock {
-        withContext(io) { store.clear() }
-        state.value = null
+    /**
+     * Removes the pinned theme. False when the store could not delete it:
+     * [theme] then shows what is still on disk, as after a pin not saved.
+     */
+    suspend fun clear(): Boolean = lock.withLock {
+        val cleared = withContext(io) { store.clear() }
+        state.value = if (cleared) null else withContext(io) { store.load() }
+        cleared
     }
 
     private companion object {

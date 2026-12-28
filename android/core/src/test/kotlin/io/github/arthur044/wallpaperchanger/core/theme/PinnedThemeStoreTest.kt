@@ -43,11 +43,29 @@ class PinnedThemeStoreTest {
         val store = PinnedThemeStore(dir)
         store.save(theme)
 
-        store.clear()
+        assertTrue(store.clear())
 
         assertNull(store.load())
         assertFalse(File(dir, PinnedThemeStore.THEME_FILE).exists())
         assertFalse(File(dir, PinnedThemeStore.ART_FILE).exists())
+    }
+
+    @Test
+    fun `clearing with nothing stored succeeds`() {
+        assertTrue(PinnedThemeStore(dir).clear())
+    }
+
+    @Test
+    fun `a clear that cannot delete says so and leaves the theme readable`() {
+        val store = PinnedThemeStore(dir)
+        store.save(theme)
+        dir.setWritable(false)
+        try {
+            assertFalse(store.clear())
+            assertEquals(theme, store.load())
+        } finally {
+            dir.setWritable(true)
+        }
     }
 
     @Test

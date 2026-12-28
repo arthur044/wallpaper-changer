@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -80,9 +81,25 @@ class PinnedThemeRepositoryTest {
         val repository = repository(store)
         repository.pin(track)
 
-        repository.clear()
+        assertTrue(repository.clear())
 
         assertNull(repository.theme.value)
         assertNull(store.load())
+    }
+
+    @Test
+    fun `a clear that cannot delete keeps showing the theme on disk`() = runBlocking {
+        val dir = temp.newFolder()
+        val store = PinnedThemeStore(dir)
+        val repository = repository(store)
+        repository.pin(track)
+        dir.setWritable(false)
+        try {
+            assertFalse(repository.clear())
+            assertEquals(store.load(), repository.theme.value)
+            assertEquals("a1", repository.theme.value?.albumId)
+        } finally {
+            dir.setWritable(true)
+        }
     }
 }
