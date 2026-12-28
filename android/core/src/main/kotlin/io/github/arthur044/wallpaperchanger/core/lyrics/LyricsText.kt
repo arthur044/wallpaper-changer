@@ -180,27 +180,5 @@ internal fun looseMatch(left: String, right: String): Boolean {
     return a == b || a.contains(b) || b.contains(a)
 }
 
-private val STAMP = Regex("""^\[(\d+):(\d+)(?:[.:](\d+))?]""")
-
-/**
- * The words of LRC-synced lyrics in time order, stamps dropped. A line may open
- * with several stamps when the same words repeat; tags such as `[ar:...]` carry
- * no digits and are skipped.
- */
-internal fun lrcText(lrc: String): List<String> {
-    val timed = mutableListOf<Pair<Int, String>>()
-    for (raw in lrc.lines()) {
-        var rest = raw.trimStart()
-        val times = mutableListOf<Int>()
-        while (true) {
-            val stamp = STAMP.find(rest) ?: break
-            val (minutes, seconds, fraction) = stamp.destructured
-            val fractionMs = if (fraction.isEmpty()) 0 else fraction.take(3).padEnd(3, '0').toInt()
-            times += minutes.toInt() * 60_000 + seconds.toInt() * 1_000 + fractionMs
-            rest = rest.substring(stamp.value.length)
-        }
-        val body = rest.trim()
-        times.forEach { timed += it to body }
-    }
-    return timed.sortedBy { it.first }.map { it.second }
-}
+/** The words of LRC-synced lyrics in time order, stamps dropped (desktop lrc_text). */
+internal fun lrcText(lrc: String): List<String> = parseLrc(lrc).map { it.text }
