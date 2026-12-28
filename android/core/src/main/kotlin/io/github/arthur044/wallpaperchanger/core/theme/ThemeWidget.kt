@@ -22,9 +22,16 @@ sealed interface WidgetTap {
  * theme it opens this app, to pin one. The track id goes into the URI only
  * if it is a Spotify id (base62), never anything else that was stored.
  */
-fun widgetTapTargets(theme: PinnedTheme?): List<WidgetTap> {
-    if (theme == null) return listOf(WidgetTap.OpenApp)
-    val track = theme.trackId?.takeIf { SPOTIFY_ID.matches(it) }
+fun widgetTapTargets(theme: PinnedTheme?): List<WidgetTap> = widgetTapTargets(theme != null, theme?.trackId)
+
+/**
+ * [widgetTapTargets] from what the widget was drawn with: whether a theme was
+ * pinned and its track id. The widget carries these in its tap, so a tap that
+ * starts the process opens the right target before the theme is read from disk.
+ */
+fun widgetTapTargets(hasTheme: Boolean, trackId: String?): List<WidgetTap> {
+    if (!hasTheme) return listOf(WidgetTap.OpenApp)
+    val track = trackId?.takeIf { SPOTIFY_ID.matches(it) }
     return listOfNotNull(
         track?.let { WidgetTap.SpotifyTrack("spotify:track:$it") },
         WidgetTap.SpotifyApp,

@@ -4,7 +4,6 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
@@ -85,7 +84,7 @@ class ThemeWidgets(
             setTextViewText(R.id.widget_artist, theme.artistName.orEmpty())
             setTextColor(R.id.widget_track, colors.text.argb)
             setTextColor(R.id.widget_artist, colors.text.argb)
-            setOnClickPendingIntent(R.id.widget_root, tapIntent())
+            setOnClickPendingIntent(R.id.widget_root, tapIntent(theme))
         }
     }
 
@@ -93,15 +92,16 @@ class ThemeWidgets(
         setViewVisibility(R.id.widget_content, View.GONE)
         setViewVisibility(R.id.widget_empty, View.VISIBLE)
         setImageViewBitmap(R.id.widget_background, gradient(EMPTY_BACKGROUND, EMPTY_BACKGROUND))
-        setOnClickPendingIntent(R.id.widget_root, tapIntent())
+        setOnClickPendingIntent(R.id.widget_root, tapIntent(null))
     }
 
-    // Every tap goes through WidgetTapActivity, which picks the target
-    // from the theme pinned at that moment and falls back if it can't open.
-    private fun tapIntent(): PendingIntent = PendingIntent.getActivity(
+    // Every tap goes through WidgetTapActivity, which falls back if a target
+    // can't open. The tap carries the theme the widget shows: a tap that
+    // starts the process comes before the theme is read back from disk.
+    private fun tapIntent(theme: PinnedTheme?): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        Intent(context, WidgetTapActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        WidgetTapActivity.intent(context, theme),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 

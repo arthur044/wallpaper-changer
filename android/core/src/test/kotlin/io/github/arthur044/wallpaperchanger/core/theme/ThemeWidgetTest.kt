@@ -42,6 +42,13 @@ class ThemeWidgetTest {
     }
 
     @Test
+    fun `the targets carried in the widget's tap are the theme's own`() {
+        assertEquals(widgetTapTargets(theme()), widgetTapTargets(hasTheme = true, trackId = "4uLU6hMCjMI75M1A2tKUQC"))
+        assertEquals(widgetTapTargets(theme(trackId = null)), widgetTapTargets(hasTheme = true, trackId = null))
+        assertEquals(listOf(WidgetTap.OpenApp), widgetTapTargets(hasTheme = false, trackId = "4uLU6hMCjMI75M1A2tKUQC"))
+    }
+
+    @Test
     fun `without a theme a tap opens this app`() {
         assertEquals(listOf(WidgetTap.OpenApp), widgetTapTargets(null))
     }

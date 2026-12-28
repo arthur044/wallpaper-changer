@@ -2,12 +2,14 @@ package io.github.arthur044.wallpaperchanger.widget
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.core.net.toUri
 import io.github.arthur044.wallpaperchanger.MainActivity
 import io.github.arthur044.wallpaperchanger.WallpaperApp
+import io.github.arthur044.wallpaperchanger.core.theme.PinnedTheme
 import io.github.arthur044.wallpaperchanger.core.theme.WidgetTap
 import io.github.arthur044.wallpaperchanger.core.theme.widgetTapTargets
 import io.github.arthur044.wallpaperchanger.media.SPOTIFY_PACKAGE
@@ -20,8 +22,12 @@ import io.github.arthur044.wallpaperchanger.media.SPOTIFY_PACKAGE
 class WidgetTapActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val theme = (application as WallpaperApp).container.pinnedTheme.theme.value
-        for (target in widgetTapTargets(theme)) {
+        val targets = if (intent.hasExtra(EXTRA_HAS_THEME)) {
+            widgetTapTargets(intent.getBooleanExtra(EXTRA_HAS_THEME, false), intent.getStringExtra(EXTRA_TRACK_ID))
+        } else {
+            widgetTapTargets((application as WallpaperApp).container.pinnedTheme.theme.value)
+        }
+        for (target in targets) {
             try {
                 startActivity(intentFor(target))
                 break
@@ -38,7 +44,16 @@ class WidgetTapActivity : Activity() {
         WidgetTap.OpenApp -> Intent(this, MainActivity::class.java)
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    private companion object {
-        const val TAG = "WidgetTap"
+    companion object {
+        private const val TAG = "WidgetTap"
+        private const val EXTRA_HAS_THEME = "has_theme"
+        private const val EXTRA_TRACK_ID = "track_id"
+
+        /** The widget's tap for [theme], the one it shows. Only this app's PendingIntent starts the activity. */
+        fun intent(context: Context, theme: PinnedTheme?): Intent =
+            Intent(context, WidgetTapActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(EXTRA_HAS_THEME, theme != null)
+                .putExtra(EXTRA_TRACK_ID, theme?.trackId)
     }
 }
