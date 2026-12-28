@@ -70,6 +70,9 @@ data class Settings(
     // Android only: the pinned theme widget's background. The widget is not the
     // wallpaper, so this stays out of baseCacheKey and frameContent.
     @SerialName("theme_widget_background") val themeWidgetBackground: WidgetBackground = WidgetBackground.SOLID,
+    // Android only: whether the pinned theme tints the sync notification. Off
+    // keeps the notification as it was; not a drawing setting.
+    @SerialName("notification_tint") val notificationTint: NotificationTint = NotificationTint.OFF,
 ) {
     val webApiPollInterval: Duration get() = webApiPollIntervalSeconds.seconds
 

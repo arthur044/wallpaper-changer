@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import io.github.arthur044.wallpaperchanger.WallpaperApp
 import io.github.arthur044.wallpaperchanger.media.MediaSessionProbe
 import io.github.arthur044.wallpaperchanger.media.notificationAccessGranted
+import io.github.arthur044.wallpaperchanger.core.theme.notificationLook
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -66,7 +68,17 @@ class SyncService : Service() {
     }
 
     private suspend fun syncWhileScreenOn() = coroutineScope {
-        launch { engine.status.collect(notifications::update) }
+        // The same ongoing notification, redrawn for a new status or a new
+        // pinned theme tint; never a second one.
+        val looks = combine(container.pinnedTheme.theme, container.settings.settings.map { it.notificationTint }) { theme, tint ->
+            notificationLook(theme, tint)
+        }.distinctUntilChanged()
+        launch {
+            combine(engine.status, looks) { status, look -> status to look }.collect { (status, look) ->
+                notifications.look = look
+                notifications.update(status)
+            }
+        }
         launch { internetAvailableFlow().collect { online -> if (online) engine.onNetworkAvailable() } }
         launch { followLocalSession() }
         screenOnFlow().collectLatest { on ->

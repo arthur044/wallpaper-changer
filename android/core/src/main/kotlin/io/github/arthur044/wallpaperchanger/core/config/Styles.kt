@@ -68,3 +68,16 @@ enum class WidgetBackground {
     /** From the background color to the theme's first accent. */
     @SerialName("gradient") GRADIENT,
 }
+
+/** How the pinned theme tints the sync notification (Android only, notification_tint). */
+@Serializable
+enum class NotificationTint {
+    /** The system's own look, as before the pinned theme. */
+    @SerialName("off") OFF,
+
+    /** The theme's background color as the notification's accent (setColor). */
+    @SerialName("color") COLOR,
+
+    /** The whole notification in that color (setColorized). */
+    @SerialName("colorized") COLORIZED,
+}

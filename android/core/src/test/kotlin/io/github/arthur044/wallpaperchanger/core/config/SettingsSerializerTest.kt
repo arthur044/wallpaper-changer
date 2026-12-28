@@ -36,8 +36,17 @@ class SettingsSerializerTest {
             artFrame = ArtFrame.DOUBLE,
             blurStrength = 60,
             themeWidgetBackground = WidgetBackground.GRADIENT,
+            notificationTint = NotificationTint.COLORIZED,
         )
         assertEquals(s, decode(encode(s)))
+    }
+
+    @Test
+    fun `the notification tint is stored under its own key, off by default and for unknown values`() = runTest {
+        assertTrue("\"notification_tint\": \"color\"" in encode(Settings(notificationTint = NotificationTint.COLOR)))
+        assertEquals(NotificationTint.COLORIZED, decode("""{"notification_tint": "colorized"}""").notificationTint)
+        assertEquals(NotificationTint.OFF, decode("""{"notification_tint": "neon"}""").notificationTint)
+        assertEquals(NotificationTint.OFF, decode("{}").notificationTint)
     }
 
     @Test

@@ -171,4 +171,9 @@
     <string name="theme_widget_background">Widget background</string>
     <string name="theme_widget_solid">Solid</string>
     <string name="theme_widget_gradient">Gradient</string>
+    <string name="theme_notification">Notification</string>
+    <string name="theme_notification_off">Normal</string>
+    <string name="theme_notification_color">Color</string>
+    <string name="theme_notification_colorized">Colored</string>
+    <string name="theme_notification_local_hint">In local mode there is no sync notification to tint.</string>
 </resources>

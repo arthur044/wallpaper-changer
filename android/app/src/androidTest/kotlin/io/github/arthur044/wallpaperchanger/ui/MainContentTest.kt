@@ -16,6 +16,7 @@ import io.github.arthur044.wallpaperchanger.core.NowPlaying
 import io.github.arthur044.wallpaperchanger.core.config.ArtFrame
 import io.github.arthur044.wallpaperchanger.core.config.BackgroundStyle
 import io.github.arthur044.wallpaperchanger.core.config.Settings
+import io.github.arthur044.wallpaperchanger.core.config.NotificationTint
 import io.github.arthur044.wallpaperchanger.core.config.TextCard
 import io.github.arthur044.wallpaperchanger.core.config.WidgetBackground
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
@@ -120,6 +121,29 @@ class MainContentTest {
 
         assertEquals(WidgetBackground.GRADIENT, saved?.themeWidgetBackground)
         assertEquals(false, redrawn)
+    }
+
+    @Test
+    fun theNotificationTintIsSavedAndLocalModeSaysThereIsNoNotification() {
+        var saved: Settings? = null
+        val theme = PinnedThemeUi(null, "Airbag", "Radiohead", Rgb(200, 28, 60), emptyList())
+        show(
+            state(settings = Settings(useMediaSession = true, localOnly = true)).copy(pinnedTheme = theme, notificationAccess = true),
+            MainCallbacks(onSettingsChange = { saved = it(Settings()) }),
+        )
+
+        rule.onNodeWithTag("${TAG_THEME_NOTIFICATION}_2").performScrollTo().performClick()
+
+        assertEquals(NotificationTint.COLORIZED, saved?.notificationTint)
+        rule.onNodeWithTag(TAG_THEME_NOTIFICATION_LOCAL).performScrollTo()
+    }
+
+    @Test
+    fun withTheServiceThereIsNoLocalModeNotificationHint() {
+        val theme = PinnedThemeUi(null, "Airbag", "Radiohead", Rgb(200, 28, 60), emptyList())
+        show(state().copy(pinnedTheme = theme))
+
+        rule.onNodeWithTag(TAG_THEME_NOTIFICATION_LOCAL).assertDoesNotExist()
     }
 
     @Test

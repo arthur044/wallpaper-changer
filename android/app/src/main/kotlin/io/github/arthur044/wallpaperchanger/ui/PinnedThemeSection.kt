@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.arthur044.wallpaperchanger.R
+import io.github.arthur044.wallpaperchanger.core.config.NotificationTint
 import io.github.arthur044.wallpaperchanger.core.config.WidgetBackground
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
 
@@ -84,6 +85,28 @@ internal fun PinnedThemeSection(state: MainUiState, callbacks: MainCallbacks) {
                 onSelect = { bg -> callbacks.onSettingsChange { it.copy(themeWidgetBackground = bg) } },
                 tagPrefix = TAG_THEME_WIDGET_BACKGROUND,
             )
+        }
+        if (theme != null) {
+            ChoiceRow(
+                label = stringResource(R.string.theme_notification),
+                options = listOf(
+                    NotificationTint.OFF to stringResource(R.string.theme_notification_off),
+                    NotificationTint.COLOR to stringResource(R.string.theme_notification_color),
+                    NotificationTint.COLORIZED to stringResource(R.string.theme_notification_colorized),
+                ),
+                selected = state.settings.notificationTint,
+                onSelect = { tint -> callbacks.onSettingsChange { it.copy(notificationTint = tint) } },
+                tagPrefix = TAG_THEME_NOTIFICATION,
+            )
+            // Local mode runs without the foreground service, so there is no notification to tint.
+            if (state.settings.useMediaSession && state.settings.localOnly) {
+                Text(
+                    stringResource(R.string.theme_notification_local_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(TAG_THEME_NOTIFICATION_LOCAL),
+                )
+            }
         }
         state.themeMessage?.let { ThemeMessage(it) }
     }
@@ -148,3 +171,5 @@ internal const val TAG_CLEAR_THEME = "clearTheme"
 internal const val TAG_THEME_PREVIEW = "themePreview"
 internal const val TAG_THEME_MESSAGE = "themeMessage"
 internal const val TAG_THEME_WIDGET_BACKGROUND = "themeWidgetBackground"
+internal const val TAG_THEME_NOTIFICATION = "themeNotification"
+internal const val TAG_THEME_NOTIFICATION_LOCAL = "themeNotificationLocal"
