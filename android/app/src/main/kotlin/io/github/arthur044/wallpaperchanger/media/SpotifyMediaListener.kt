@@ -58,10 +58,10 @@ class SpotifyMediaListener : NotificationListenerService() {
             try {
                 MediaSessionProbe(this@SpotifyMediaListener).snapshots().collect { snapshot ->
                     container.syncEngine.onLocalTrack(snapshot.toLocalTrack())
-                    container.publishPlayback(snapshot.toTimeline())
+                    container.playbackSlot.publish(this@SpotifyMediaListener, snapshot.toTimeline())
                 }
             } finally {
-                container.publishPlayback(null)
+                container.playbackSlot.clear(this@SpotifyMediaListener)
             }
         }
         screenOnFlow().collectLatest { on ->
