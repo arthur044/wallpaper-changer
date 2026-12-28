@@ -26,6 +26,7 @@ import io.github.arthur044.wallpaperchanger.core.render.ACCENT_COLOR_COUNT
 import io.github.arthur044.wallpaperchanger.core.render.ACCENT_QUALITY
 import io.github.arthur044.wallpaperchanger.core.cache.AlbumColors
 import io.github.arthur044.wallpaperchanger.core.render.ColorThief
+import io.github.arthur044.wallpaperchanger.core.theme.ThemeColors
 import io.github.arthur044.wallpaperchanger.core.render.PixelRect
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
 import io.github.arthur044.wallpaperchanger.core.render.TextLayout
@@ -74,13 +75,9 @@ class WallpaperRenderer {
      */
     fun renderBase(art: Bitmap, layout: WallpaperLayout, settings: Settings, colors: AlbumColors = AlbumColors()): RenderedBase {
         val pixels = pixelsOf(art)
-        val background = colors.dominant { ColorThief.dominantColor(pixels) } ?: FALLBACK_BACKGROUND
+        val background = backgroundOf(pixels, colors)
         // A second quantization, so only when an effect needs the accents.
-        val palette = if (needsAccentPalette(settings)) {
-            colors.accents { ColorThief.palette(pixels, ACCENT_COLOR_COUNT, ACCENT_QUALITY).orEmpty() }
-        } else {
-            emptyList()
-        }
+        val palette = if (needsAccentPalette(settings)) accentsOf(pixels, colors) else emptyList()
         val glow = if (settings.artGlow) pickGlowColor(palette, background) else null
         val mesh = if (settings.backgroundStyle == BackgroundStyle.MESH) pickMeshColors(background, palette) else null
         val blurredArt = settings.backgroundStyle == BackgroundStyle.BLUR
@@ -144,6 +141,36 @@ class WallpaperRenderer {
     // The desktop's round(height / 540) at 1080p, taken from the short side here.
     private fun frameEdgeWidth(width: Int, height: Int): Float =
         maxOf(1f, Math.rint(min(width, height) / FRAME_EDGE_DIVISOR).toFloat())
+
+    /**
+     * The art's background color and accent palette, exactly as [renderBase]
+     * works them out (same ColorThief passes, same fallback), reading and
+     * keeping them in [colors]. The pinned theme freezes these.
+     */
+    fun themeColors(art: Bitmap, colors: AlbumColors): ThemeColors {
+        val pixels = pixelsOf(art)
+        return ThemeColors(backgroundOf(pixels, colors), accentsOf(pixels, colors))
+    }
+
+    /** [themeColors] of the encoded art [bytes], or null when they are not an image. */
+    fun themeColorsOf(bytes: ByteArray, colors: AlbumColors): ThemeColors? {
+        val art = try {
+            decodeArt(bytes)
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        return try {
+            themeColors(art, colors)
+        } finally {
+            art.recycle()
+        }
+    }
+
+    private fun backgroundOf(pixels: IntArray, colors: AlbumColors): Rgb =
+        colors.dominant { ColorThief.dominantColor(pixels) } ?: FALLBACK_BACKGROUND
+
+    private fun accentsOf(pixels: IntArray, colors: AlbumColors): List<Rgb> =
+        colors.accents { ColorThief.palette(pixels, ACCENT_COLOR_COUNT, ACCENT_QUALITY).orEmpty() }
 
     private fun pixelsOf(art: Bitmap): IntArray {
         val pixels = IntArray(art.width * art.height)

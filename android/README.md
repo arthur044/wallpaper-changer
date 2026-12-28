@@ -40,7 +40,27 @@ sobre a capa, em 9:16 (quadrada em tablet ou dobrável aberto). "Compartilhar" a
 do Android. As letras vêm do [LRCLIB](https://lrclib.net), um serviço comunitário, então
 podem faltar ou ter erros. A letra só é buscada com a tela principal aberta, fica apenas em
 memória, e a imagem é um único arquivo temporário, apagado no próximo compartilhamento ou
-quando o app abre. Já o widget de letra sincronizada existe só no desktop.
+quando o app abre.
+
+**Tema fixado** (só no Android) — na seção "Tema fixado" da tela principal, "Usar esta
+música como tema" guarda o visual da faixa do wallpaper: a capa oficial do Spotify (nunca a
+miniatura do MediaSession) e as cores calculadas como no wallpaper. O tema fica até você
+fixar outra música ou tocar em "Limpar tema"; ele não muda com a música. Também dá para
+fixar ou limpar pelo bloco "Tema fixado" nas Configurações rápidas (com o celular bloqueado,
+ele pede o desbloqueio). O tema alimenta:
+
+- **o widget do tema** na tela inicial: capa, faixa e artista, com fundo sólido ou gradiente
+  ("Fundo do widget"). Tocar abre a faixa no Spotify; se o tema foi fixado no modo local
+  (sem id da faixa no Spotify), abre o app do Spotify, ou este app se o Spotify não estiver
+  instalado;
+- **a cor da notificação do sync** ("Notificação": Normal, Cor ou Colorida). No modo local
+  não há notificação para colorir.
+
+**Widget de letra ao vivo** (no Android, a versão da tela inicial; o desktop tem o seu, em
+Qt) — mostra a linha que está sendo cantada e a próxima, da música do wallpaper, nas cores
+do tema fixado. Precisa de "Reagir na hora" e do acesso a notificações, porque a posição da
+música vem da sessão do Spotify neste celular. A letra sincronizada vem do LRCLIB, uma busca
+por faixa, só com a tela ligada e o widget na tela inicial, e fica apenas em memória.
 
 **Cor do fundo:** porte fiel do ColorThief do desktop (`core/render/ColorThief.kt`), para
 a mesma capa dar a mesma cor nas duas plataformas. Não troque por outro algoritmo sem
@@ -180,8 +200,8 @@ empurre para `cache/color_parity/` no aparelho, com um `expected.txt` de linhas
 
 | Módulo | Conteúdo |
 |---|---|
-| `core` | Kotlin puro, sem Android: decisão de polling, backoff, configurações, cliente da API, layout, cor, chave de cache, o motor de sincronização, cliente do LRCLIB e layout da imagem de letra |
-| `app` | Android: OAuth (AppAuth + Tink), renderização em Canvas, cache em disco, serviço, bloco das Configurações rápidas, telas, imagem e tela de compartilhar letra |
+| `core` | Kotlin puro, sem Android: decisão de polling, backoff, configurações, cliente da API, layout, cor, chave de cache, o motor de sincronização, cliente do LRCLIB, letra sincronizada, layout da imagem de letra e lógica do tema fixado e dos widgets |
+| `app` | Android: OAuth (AppAuth + Tink), renderização em Canvas, cache em disco, serviço, blocos das Configurações rápidas (sync e tema), telas, imagem e tela de compartilhar letra, widgets da tela inicial (tema e letra) |
 
 As telas de debug e a medição do MediaSession continuam no código, acessíveis **apenas em
 builds de debug** (`BuildConfig.DEBUG`), pelo link no fim da tela principal.
@@ -192,8 +212,10 @@ builds de debug** (`BuildConfig.DEBUG`), pelo link no fim da tela principal.
   (`files/spotify_auth_state.bin`); o token nunca é registrado em log nem exibido.
 - O backup automático do Android está desligado.
 - O app fala só com `accounts.spotify.com`, `api.spotify.com`, o CDN de capas, `lrclib.net`
-  (título, artista, álbum e duração da faixa, só com a tela principal aberta) e
+  (título, artista, álbum e duração da faixa, só com a tela principal aberta ou, para o
+  widget de letra, com a tela ligada e o widget na tela inicial) e
   `api.github.com`/GitHub Releases (só ao verificar ou baixar uma atualização).
+- O tema fixado (capa e cores) fica em `files/pinned_theme` até ser limpo.
 - A letra nunca é gravada no aparelho. A imagem compartilhada fica em `cache/share` até o
   próximo compartilhamento ou a próxima abertura do app, e só o app escolhido no menu de
   compartilhar recebe permissão para lê-la.

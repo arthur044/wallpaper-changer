@@ -39,6 +39,9 @@ import io.github.arthur044.wallpaperchanger.share.CoverShareViewModel
 import io.github.arthur044.wallpaperchanger.share.LyricsShareViewModel
 import io.github.arthur044.wallpaperchanger.share.shareImageIntent
 import io.github.arthur044.wallpaperchanger.core.lyrics.shareTarget
+import io.github.arthur044.wallpaperchanger.core.theme.canPinTheme
+import io.github.arthur044.wallpaperchanger.theme.clearMessage
+import io.github.arthur044.wallpaperchanger.theme.message
 import io.github.arthur044.wallpaperchanger.core.spotify.ArtSource
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import io.github.arthur044.wallpaperchanger.core.update.InstallOutcome
@@ -79,6 +82,13 @@ fun MainScreen(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             container.lyrics.follow(container.syncEngine.status)
         }
+    }
+
+    val pinned by container.pinnedTheme.theme.collectAsState()
+    var pinningTheme by remember { mutableStateOf(false) }
+    var themeMessage by remember { mutableStateOf<Int?>(null) }
+    val pinnedArt by produceState<ImageBitmap?>(null, pinned) {
+        value = pinned?.let { decodePreview(it.art) }
     }
 
     val artUrl = (status as? SyncStatus.Showing)?.nowPlaying?.artUrl
@@ -181,6 +191,12 @@ fun MainScreen(
             // Art to draw from: an album and its Spotify art URL (the art store may
             // hold it too, but without the URL a miss can't be told from no network).
             canShareCover = shareTarget?.let { it.albumId != null && it.artUrl != null } == true,
+            canPinTheme = canPinTheme(shareTarget),
+            pinnedTheme = pinned?.let {
+                PinnedThemeUi(pinnedArt, it.trackName, it.artistName, it.dominant, it.accents)
+            },
+            pinningTheme = pinningTheme,
+            themeMessage = themeMessage,
         ),
         callbacks = MainCallbacks(
             onSyncEnabledChange = { on ->
@@ -227,6 +243,29 @@ fun MainScreen(
             onOpenDebug = onOpenDebug,
             onShareLyrics = { shareTarget?.let(share::open) },
             onShareCover = { shareTarget?.let(cover::open) },
+            // From the screen in the foreground only: never with the screen locked.
+            onPinTheme = {
+                shareTarget?.let { track ->
+                    pinningTheme = true
+                    scope.launch {
+                        try {
+                            themeMessage = container.pinnedTheme.pin(track).message()
+                        } finally {
+                            pinningTheme = false
+                        }
+                    }
+                }
+            },
+            onClearTheme = {
+                pinningTheme = true
+                scope.launch {
+                    try {
+                        themeMessage = clearMessage(container.pinnedTheme.clear())
+                    } finally {
+                        pinningTheme = false
+                    }
+                }
+            },
             update = UpdateCallbacks(
                 onUpdate = container.updates::update,
                 onSelectBranch = container.updates::selectBranch,
@@ -282,4 +321,11 @@ private suspend fun loadThumbnail(art: ArtSource, url: String): ImageBitmap? = t
     null
 }
 
+// The pinned cover, small enough for its preview; null if it can't be decoded.
+private suspend fun decodePreview(bytes: ByteArray): ImageBitmap? = withContext(Dispatchers.Default) {
+    val options = BitmapFactory.Options().apply { inSampleSize = PREVIEW_SAMPLE }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}
+
 private const val THUMBNAIL_SAMPLE = 2
+private const val PREVIEW_SAMPLE = 4

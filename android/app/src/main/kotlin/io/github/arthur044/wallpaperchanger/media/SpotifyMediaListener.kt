@@ -55,8 +55,13 @@ class SpotifyMediaListener : NotificationListenerService() {
 
     private suspend fun syncWhileScreenOn() = coroutineScope {
         launch {
-            MediaSessionProbe(this@SpotifyMediaListener).snapshots().collect { snapshot ->
-                container.syncEngine.onLocalTrack(snapshot.toLocalTrack())
+            try {
+                MediaSessionProbe(this@SpotifyMediaListener).snapshots().collect { snapshot ->
+                    container.syncEngine.onLocalTrack(snapshot.toLocalTrack())
+                    container.playbackSlot.publish(this@SpotifyMediaListener, snapshot.toTimeline())
+                }
+            } finally {
+                container.playbackSlot.clear(this@SpotifyMediaListener)
             }
         }
         screenOnFlow().collectLatest { on ->

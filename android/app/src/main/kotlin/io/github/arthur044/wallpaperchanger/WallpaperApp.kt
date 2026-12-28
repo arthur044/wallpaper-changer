@@ -20,6 +20,12 @@ import io.github.arthur044.wallpaperchanger.core.spotify.ArtDownloader
 import io.github.arthur044.wallpaperchanger.core.render.canvasSpec
 import io.github.arthur044.wallpaperchanger.core.render.resizes
 import io.github.arthur044.wallpaperchanger.core.spotify.SpotifyApi
+import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeCapture
+import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
+import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
+import io.github.arthur044.wallpaperchanger.widget.LyricsWidgets
+import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
+import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
 import io.github.arthur044.wallpaperchanger.core.sync.SyncEngine
@@ -42,11 +48,16 @@ import io.github.arthur044.wallpaperchanger.render.WallpaperComposer
 import io.github.arthur044.wallpaperchanger.render.WallpaperRenderer
 import io.github.arthur044.wallpaperchanger.wallpaper.SystemWallpaperPort
 import io.github.arthur044.wallpaperchanger.wallpaper.WallpaperApplier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import io.github.arthur044.wallpaperchanger.core.sync.PlaybackSlot
+import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class WallpaperApp : Application() {
@@ -78,12 +89,37 @@ class AppContainer(app: Application) {
 
     val renderer = WallpaperRenderer()
 
+    /**
+     * The official covers and their colors. One instance for the process: its
+     * lock is per instance, so a second one on the same directory could trim
+     * or rewrite a file the first is reading.
+     */
+    val albumArtStore = AlbumArtStore(File(app.cacheDir, "album_art"))
+
     val composer = WallpaperComposer(
         artDownloader,
         renderer,
         AlbumBaseCache(File(app.cacheDir, "album_bases")),
-        AlbumArtStore(File(app.cacheDir, "album_art")),
+        albumArtStore,
     )
+
+    /**
+     * The look the user pinned from a track (Android only). Its cover is the
+     * official one from [albumArtStore], or the CDN; its colors come from the
+     * wallpaper's own color pass, sharing the album's stored colors.
+     */
+    val pinnedTheme = PinnedThemeRepository(
+        store = PinnedThemeStore(File(app.filesDir, "pinned_theme")),
+        capture = PinnedThemeCapture(
+            artStore = albumArtStore,
+            art = artDownloader,
+            colorsOf = { bytes, stored -> withContext(Dispatchers.Default) { renderer.themeColorsOf(bytes, stored) } },
+        ),
+        scope = appScope,
+    )
+
+    /** The pinned theme home screen widgets; redrawn when the theme or their background option changes. */
+    val themeWidgets = ThemeWidgets(app, pinnedTheme.theme, settings.settings)
 
     val applier = WallpaperApplier(SystemWallpaperPort(app))
 
@@ -130,10 +166,36 @@ class AppContainer(app: Application) {
     val syncController = SyncController(app, settings, spotifyAuth, appScope)
 
     /**
+     * Where the track playing on this phone is, from Spotify's session, while
+     * one of the two sync owners (SyncService, or SpotifyMediaListener in local
+     * mode) follows it; null otherwise. Written by them only, each as itself
+     * (publish/clear with `this`): no third MediaSession collector.
+     */
+    val playbackSlot = PlaybackSlot()
+
+    val playback: StateFlow<PlaybackTimeline?> get() = playbackSlot.timeline
+
+    /**
      * Lyrics for the share screen, in memory only. Only the main screen asks,
      * while it is visible (LyricsPrefetch.follow); the sync never does.
      */
-    val lyrics = LyricsPrefetch(LyricsSlot(LrclibClient(userAgent = "WallpaperChanger/${BuildConfig.VERSION_NAME} (Android)")))
+    private val lrclib = LrclibClient(userAgent = "WallpaperChanger/${BuildConfig.VERSION_NAME} (Android)")
+
+    val lyrics = LyricsPrefetch(LyricsSlot(lrclib))
+
+    /**
+     * The synced lyrics widget (Android only). It follows the track on the
+     * wallpaper and the session's position; its LRCLIB lookups are its own,
+     * once per track, never the SyncEngine's.
+     */
+    val lyricsWidgets = LyricsWidgets(
+        context = app,
+        onScreen = syncEngine.onScreen,
+        playback = playback,
+        settings = settings.settings,
+        theme = pinnedTheme.theme,
+        cache = SyncedLyricsCache(lrclib::syncedLyrics, appScope),
+    )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
     val lyricsShare = LyricsShare(
@@ -180,6 +242,24 @@ class AppContainer(app: Application) {
         // the track on screen for the new canvas. No Web API call; if the sync is
         // stopped, it redraws on start.
         appScope.launch { screen.canvasSpecs().resizes().collect { syncEngine.redraw() } }
+        appScope.launch {
+            try {
+                themeWidgets.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The theme widget stopped following the pinned theme", e)
+            }
+        }
+        appScope.launch {
+            try {
+                lyricsWidgets.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The lyrics widget stopped following the song", e)
+            }
+        }
     }
 
     private companion object {

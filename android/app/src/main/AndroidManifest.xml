@@ -68,6 +68,19 @@
             </intent-filter>
         </service>
 
+        <!-- Pin or clear the pinned theme. Exported for SystemUI; the permission
+             keeps every other app out. -->
+        <service
+            android:name=".theme.ThemeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_theme"
+            android:label="@string/theme_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- The smooth-transition wallpaper. Exported for the system's wallpaper
              picker; BIND_WALLPAPER keeps every other app out. -->
         <service
@@ -92,6 +105,44 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- The pinned theme widget. Exported because the launcher binds it
+             through APPWIDGET_UPDATE (sent by the system only). -->
+        <receiver
+            android:name=".widget.ThemeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/theme_widget" />
+        </receiver>
+
+        <!-- The synced lyrics widget. Exported because the launcher binds it
+             through APPWIDGET_UPDATE (sent by the system only). -->
+        <receiver
+            android:name=".widget.LyricsWidgetProvider"
+            android:exported="true"
+            android:label="@string/lyrics_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/lyrics_widget" />
+        </receiver>
+
+        <!-- A widget tap: invisible, opens Spotify or this app and finishes. Only
+             the widget's PendingIntent starts it. -->
+        <activity
+            android:name=".widget.WidgetTapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- The update installer's result. Only its PendingIntent reaches it. -->
         <receiver

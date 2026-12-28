@@ -94,6 +94,48 @@ class LrclibClient(
         return pick(candidates, query)?.lyrics() ?: Lyrics.NotFound
     }
 
+    /**
+     * The track's lyrics with the time each line starts, for following the
+     * song (the lyrics widget), as the desktop's widget looks them up: an
+     * exact /get first; if it has words but no times, a /search where only
+     * synced uploads compete, the exact answer standing if that search fails;
+     * with no exact answer, the ranked /search. Null when there are no synced
+     * lyrics (instrumental, words only, nobody has it). [lyrics] and the share
+     * are untouched by this.
+     *
+     * @throws LyricsUnavailableException when LRCLIB could not be asked.
+     */
+    suspend fun syncedLyrics(query: LyricsQuery): List<TimedLine>? {
+        val title = cleanTitle(query.title)
+        val artist = cleanArtist(query.primaryArtist)
+        if (title.isBlank() || artist.isBlank()) return null
+        val album = query.album?.trim().orEmpty()
+        val seconds = (query.durationMs ?: 0) / 1000
+        var exactHasText = false
+        if (album.isNotEmpty() && seconds > 0) {
+            val exact = url("get", "artist_name" to artist, "track_name" to title, "album_name" to album, "duration" to "$seconds")
+            val record = get(exact, LrclibRecord.serializer())
+            if (record != null) {
+                if (record.instrumental) return null
+                record.timedLines()?.let { return it }
+                exactHasText = record.lyrics() != null
+            }
+        }
+        if (exactHasText) {
+            // Only synced candidates compete: the plain upload of the same
+            // recording, listed with no drift, would outrank a synced one a few seconds off.
+            return try {
+                search(artist, title).filter { it.synced != null }.let { pick(it, query) }?.timedLines()
+            } catch (e: LyricsUnavailableException) {
+                null // the exact answer stands: words, but no times
+            }
+        }
+        return pick(search(artist, title), query)?.timedLines()
+    }
+
+    private suspend fun search(artist: String, title: String): List<LrclibRecord> =
+        get(url("search", "artist_name" to artist, "track_name" to title), ListSerializer(LrclibRecord.serializer())).orEmpty()
+
     private fun url(path: String, vararg params: Pair<String, String>): HttpUrl =
         baseUrl.newBuilder().addPathSegment(path).apply {
             params.forEach { (name, value) -> addQueryParameter(name, value) }
@@ -157,6 +199,12 @@ internal class LrclibRecord(
 ) {
     val synced: String? get() = syncedLyrics?.takeIf(String::isNotBlank)
     val plain: String? get() = plainLyrics?.takeIf(String::isNotBlank)
+
+    /** The synced upload's lines, or null when there is none, it has no words, or the track is instrumental. */
+    fun timedLines(): List<TimedLine>? {
+        if (instrumental) return null
+        return synced?.let(::parseLrc)?.takeIf { lines -> lines.any { it.text.isNotEmpty() } }
+    }
 
     /** Null when the record holds no words and isn't marked instrumental. */
     fun lyrics(): Lyrics? {

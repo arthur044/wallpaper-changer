@@ -177,6 +177,95 @@ class LrclibClientTest {
         assertThrows<LyricsUnavailableException> { client.lyrics(metropolis) }
     }
 
+    // --- synced lookup (lyrics widget) ------------------------------------------
+
+    private val metropolisExactLines = listOf(
+        TimedLine(109_530, "Placeholder line 1"),
+        TimedLine(114_010, "Placeholder line 2"),
+        TimedLine(118_330, "Placeholder line 3"),
+    )
+
+    @Test
+    fun `a synced exact hit is used as it is, with no search`() = runTest {
+        respond(200, fixture("get_metropolis.json"))
+
+        assertEquals(metropolisExactLines, client.syncedLyrics(metropolis))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `an exact hit with words only looks for a synced upload among the search results`() = runTest {
+        respond(200, """{"trackName": "Metropolis", "artistName": "Dream Theater", "plainLyrics": "Words\nOnly"}""")
+        // A plain upload with no drift first: it must not beat the synced ones.
+        respond(
+            200,
+            """[{"id": 1, "trackName": "Metropolis - Part I", "artistName": "Dream Theater", "duration": 571.0, "plainLyrics": "Words"},
+               {"id": 2, "trackName": "Metropolis - Part I", "artistName": "Dream Theater", "duration": 575.0, "syncedLyrics": "[00:02.00]Two\n[00:01.00]One"}]""",
+        )
+
+        assertEquals(listOf(TimedLine(1_000, "One"), TimedLine(2_000, "Two")), client.syncedLyrics(metropolis))
+        assertEquals("/api/get", server.takeRequest().url.encodedPath)
+        assertEquals("/api/search", server.takeRequest().url.encodedPath)
+    }
+
+    @Test
+    fun `an exact hit with words only and no synced upload anywhere gives nothing`() = runTest {
+        respond(200, """{"trackName": "Metropolis", "artistName": "Dream Theater", "plainLyrics": "Words"}""")
+        respond(200, """[{"trackName": "Metropolis - Part I", "artistName": "Dream Theater", "duration": 571.0, "plainLyrics": "Words"}]""")
+
+        assertNull(client.syncedLyrics(metropolis))
+    }
+
+    @Test
+    fun `when the follow-up search fails the exact words-only answer stands`() = runTest {
+        respond(200, """{"trackName": "Metropolis", "artistName": "Dream Theater", "plainLyrics": "Words"}""")
+        respond(503)
+
+        assertNull(client.syncedLyrics(metropolis))
+    }
+
+    @Test
+    fun `with no exact answer the ranked search gives the chosen upload's times`() = runTest {
+        respond(404, fixture("not_found.json"))
+        respond(200, fixture("search_metropolis.json"))
+
+        // 34660130, the 571 s album track, as in the plain lookup.
+        assertEquals(TimedLine(110_250, "Placeholder line 1"), client.syncedLyrics(metropolis)?.first())
+    }
+
+    @Test
+    fun `an instrumental or nobody having it gives no synced lyrics`() = runTest {
+        respond(404, fixture("not_found.json"))
+        respond(200, fixture("search_yyz_instrumental.json"))
+        assertNull(client.syncedLyrics(yyz))
+
+        respond(404, fixture("not_found.json"))
+        respond(404, fixture("not_found.json"))
+        assertNull(client.syncedLyrics(metropolis))
+    }
+
+    @Test
+    fun `a synced upload with only stamps and no words does not count`() = runTest {
+        respond(200, """{"trackName": "Metropolis", "artistName": "Dream Theater", "syncedLyrics": "[00:01.00]\n[00:02.00]"}""")
+        respond(200, "[]")
+
+        assertNull(client.syncedLyrics(metropolis))
+    }
+
+    @Test
+    fun `no network is not the same as no synced lyrics`() = runTest {
+        server.close()
+
+        assertThrows<LyricsUnavailableException> { client.syncedLyrics(metropolis) }
+    }
+
+    @Test
+    fun `the plain lookup is unchanged by the synced one`() = runTest {
+        respond(200, fixture("get_metropolis.json"))
+
+        assertEquals(placeholders, client.lyrics(metropolis))
+    }
+
     // --- ranking --------------------------------------------------------------
 
     private fun searchFixture(name: String): List<LrclibRecord> =
