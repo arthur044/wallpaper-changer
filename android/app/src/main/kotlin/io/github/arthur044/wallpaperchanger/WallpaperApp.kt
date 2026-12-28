@@ -23,6 +23,7 @@ import io.github.arthur044.wallpaperchanger.core.spotify.SpotifyApi
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeCapture
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
 import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
+import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
 import io.github.arthur044.wallpaperchanger.core.sync.SyncEngine
@@ -45,6 +46,7 @@ import io.github.arthur044.wallpaperchanger.render.WallpaperComposer
 import io.github.arthur044.wallpaperchanger.render.WallpaperRenderer
 import io.github.arthur044.wallpaperchanger.wallpaper.SystemWallpaperPort
 import io.github.arthur044.wallpaperchanger.wallpaper.WallpaperApplier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -110,6 +112,9 @@ class AppContainer(app: Application) {
         ),
         scope = appScope,
     )
+
+    /** The pinned theme home screen widgets; redrawn when the theme or their background option changes. */
+    val themeWidgets = ThemeWidgets(app, pinnedTheme.theme, settings.settings)
 
     val applier = WallpaperApplier(SystemWallpaperPort(app))
 
@@ -206,6 +211,15 @@ class AppContainer(app: Application) {
         // the track on screen for the new canvas. No Web API call; if the sync is
         // stopped, it redraws on start.
         appScope.launch { screen.canvasSpecs().resizes().collect { syncEngine.redraw() } }
+        appScope.launch {
+            try {
+                themeWidgets.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The theme widget stopped following the pinned theme", e)
+            }
+        }
     }
 
     private companion object {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis 0: the app redraws the widget when the pinned theme changes. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_theme"
+    android:minWidth="180dp"
+    android:minHeight="56dp"
+    android:minResizeWidth="120dp"
+    android:minResizeHeight="56dp"
+    android:previewImage="@drawable/widget_preview"
+    android:previewLayout="@layout/widget_theme"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

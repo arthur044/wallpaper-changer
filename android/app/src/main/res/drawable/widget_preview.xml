@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview before Android 12: a cover square and two text lines on a color card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="64dp"
+    android:viewportWidth="250"
+    android:viewportHeight="80">
+    <path android:fillColor="#FFC81C3C" android:pathData="M16,0h218a16,16 0,0 1,16 16v48a16,16 0,0 1,-16 16h-218a16,16 0,0 1,-16 -16v-48a16,16 0,0 1,16 -16z" />
+    <path android:fillColor="#FF1428C8" android:pathData="M18,12h56v56h-56z" />
+    <path android:fillColor="#FFF5F5F5" android:pathData="M86,26h110v10h-110z" />
+    <path android:fillColor="#B3F5F5F5" android:pathData="M86,44h80v8h-80z" />
+</vector>

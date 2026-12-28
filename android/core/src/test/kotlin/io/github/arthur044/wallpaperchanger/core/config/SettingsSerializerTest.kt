@@ -35,8 +35,17 @@ class SettingsSerializerTest {
             smoothTransition = true,
             artFrame = ArtFrame.DOUBLE,
             blurStrength = 60,
+            themeWidgetBackground = WidgetBackground.GRADIENT,
         )
         assertEquals(s, decode(encode(s)))
+    }
+
+    @Test
+    fun `the theme widget background is stored under its own key and an unknown value falls back to solid`() = runTest {
+        assertTrue("\"theme_widget_background\": \"gradient\"" in encode(Settings(themeWidgetBackground = WidgetBackground.GRADIENT)))
+        assertEquals(WidgetBackground.GRADIENT, decode("""{"theme_widget_background": "gradient"}""").themeWidgetBackground)
+        assertEquals(WidgetBackground.SOLID, decode("""{"theme_widget_background": "plasma"}""").themeWidgetBackground)
+        assertEquals(WidgetBackground.SOLID, decode("{}").themeWidgetBackground)
     }
 
     @Test

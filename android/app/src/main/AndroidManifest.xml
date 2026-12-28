@@ -93,6 +93,30 @@
             </intent-filter>
         </receiver>
 
+        <!-- The pinned theme widget. Exported because the launcher binds it
+             through APPWIDGET_UPDATE (sent by the system only). -->
+        <receiver
+            android:name=".widget.ThemeWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/theme_widget" />
+        </receiver>
+
+        <!-- A widget tap: invisible, opens Spotify or this app and finishes. Only
+             the widget's PendingIntent starts it. -->
+        <activity
+            android:name=".widget.WidgetTapActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- The update installer's result. Only its PendingIntent reaches it. -->
         <receiver
             android:name=".update.InstallResultReceiver"

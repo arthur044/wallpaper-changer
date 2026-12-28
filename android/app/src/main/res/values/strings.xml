@@ -164,4 +164,11 @@
     <string name="theme_offline">No connection: the cover has to be downloaded. Try again.</string>
     <string name="theme_not_saved">Could not save the theme. Try again.</string>
     <string name="theme_failed">Could not pin the theme. Try again.</string>
+    <string name="widget_label">Pinned theme</string>
+    <string name="widget_description">The song you pinned as theme: cover, track and its colors.</string>
+    <string name="widget_empty">Pin a song in the app</string>
+    <string name="widget_art_description">Cover of the pinned theme</string>
+    <string name="theme_widget_background">Widget background</string>
+    <string name="theme_widget_solid">Solid</string>
+    <string name="theme_widget_gradient">Gradient</string>
 </resources>

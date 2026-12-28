@@ -158,4 +158,11 @@
     <string name="theme_offline">Sem conexão: é preciso internet para baixar a capa. Tente de novo.</string>
     <string name="theme_not_saved">Não foi possível salvar o tema. Tente de novo.</string>
     <string name="theme_failed">Não foi possível fixar o tema. Tente de novo.</string>
+    <string name="widget_label">Tema fixado</string>
+    <string name="widget_description">A música que você fixou como tema: capa, faixa e as cores dela.</string>
+    <string name="widget_empty">Fixe uma música no app</string>
+    <string name="widget_art_description">Capa do tema fixado</string>
+    <string name="theme_widget_background">Fundo do widget</string>
+    <string name="theme_widget_solid">Sólido</string>
+    <string name="theme_widget_gradient">Gradiente</string>
 </resources>

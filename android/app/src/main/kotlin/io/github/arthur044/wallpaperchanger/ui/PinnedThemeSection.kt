@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.arthur044.wallpaperchanger.R
+import io.github.arthur044.wallpaperchanger.core.config.WidgetBackground
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
 
 /** What the main screen shows of the pinned theme. */
@@ -70,6 +71,19 @@ internal fun PinnedThemeSection(state: MainUiState, callbacks: MainCallbacks) {
                 enabled = !state.pinningTheme,
                 modifier = Modifier.fillMaxWidth().testTag(TAG_CLEAR_THEME),
             ) { Text(stringResource(R.string.theme_clear_button)) }
+        }
+        if (theme != null) {
+            ChoiceRow(
+                label = stringResource(R.string.theme_widget_background),
+                options = listOf(
+                    WidgetBackground.SOLID to stringResource(R.string.theme_widget_solid),
+                    WidgetBackground.GRADIENT to stringResource(R.string.theme_widget_gradient),
+                ),
+                selected = state.settings.themeWidgetBackground,
+                // Only the widget changes: the wallpaper is not redrawn.
+                onSelect = { bg -> callbacks.onSettingsChange { it.copy(themeWidgetBackground = bg) } },
+                tagPrefix = TAG_THEME_WIDGET_BACKGROUND,
+            )
         }
         state.themeMessage?.let { ThemeMessage(it) }
     }
@@ -133,3 +147,4 @@ internal const val TAG_PIN_THEME = "pinTheme"
 internal const val TAG_CLEAR_THEME = "clearTheme"
 internal const val TAG_THEME_PREVIEW = "themePreview"
 internal const val TAG_THEME_MESSAGE = "themeMessage"
+internal const val TAG_THEME_WIDGET_BACKGROUND = "themeWidgetBackground"

@@ -58,3 +58,13 @@ enum class CoverStyle {
     /** The share_* overrides. */
     @SerialName("custom") CUSTOM,
 }
+
+/** The pinned theme widget's background (Android only, theme_widget_background). */
+@Serializable
+enum class WidgetBackground {
+    /** The theme's background color. */
+    @SerialName("solid") SOLID,
+
+    /** From the background color to the theme's first accent. */
+    @SerialName("gradient") GRADIENT,
+}

@@ -17,6 +17,7 @@ import io.github.arthur044.wallpaperchanger.core.config.ArtFrame
 import io.github.arthur044.wallpaperchanger.core.config.BackgroundStyle
 import io.github.arthur044.wallpaperchanger.core.config.Settings
 import io.github.arthur044.wallpaperchanger.core.config.TextCard
+import io.github.arthur044.wallpaperchanger.core.config.WidgetBackground
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import org.junit.Assert.assertEquals
@@ -103,6 +104,22 @@ class MainContentTest {
         rule.onNodeWithTag(TAG_CLEAR_THEME).performScrollTo().performClick()
 
         assertTrue(cleared)
+    }
+
+    @Test
+    fun theWidgetBackgroundIsSavedWithoutRedrawingTheWallpaper() {
+        var saved: Settings? = null
+        var redrawn = false
+        val theme = PinnedThemeUi(null, "Airbag", "Radiohead", Rgb(200, 28, 60), emptyList())
+        show(
+            state().copy(pinnedTheme = theme),
+            MainCallbacks(onSettingsChange = { saved = it(Settings()) }, onLookChange = { redrawn = true }),
+        )
+
+        rule.onNodeWithTag("${TAG_THEME_WIDGET_BACKGROUND}_1").performScrollTo().performClick()
+
+        assertEquals(WidgetBackground.GRADIENT, saved?.themeWidgetBackground)
+        assertEquals(false, redrawn)
     }
 
     @Test

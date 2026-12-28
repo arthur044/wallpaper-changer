@@ -67,6 +67,9 @@ data class Settings(
     @SerialName("share_blur_strength") val shareBlurStrength: Int = DEFAULT_SHARE_BLUR_STRENGTH,
     // Pixels of the 1080-wide share image, as on the desktop (not scaled like corner_radius).
     @SerialName("share_corner_radius") val shareCornerRadius: Int = DEFAULT_SHARE_CORNER_RADIUS,
+    // Android only: the pinned theme widget's background. The widget is not the
+    // wallpaper, so this stays out of baseCacheKey and frameContent.
+    @SerialName("theme_widget_background") val themeWidgetBackground: WidgetBackground = WidgetBackground.SOLID,
 ) {
     val webApiPollInterval: Duration get() = webApiPollIntervalSeconds.seconds
 
