@@ -20,6 +20,9 @@ import io.github.arthur044.wallpaperchanger.core.spotify.ArtDownloader
 import io.github.arthur044.wallpaperchanger.core.render.canvasSpec
 import io.github.arthur044.wallpaperchanger.core.render.resizes
 import io.github.arthur044.wallpaperchanger.core.spotify.SpotifyApi
+import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeCapture
+import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
+import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
 import io.github.arthur044.wallpaperchanger.core.sync.SyncEngine
@@ -47,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 class WallpaperApp : Application() {
@@ -90,6 +94,21 @@ class AppContainer(app: Application) {
         renderer,
         AlbumBaseCache(File(app.cacheDir, "album_bases")),
         albumArtStore,
+    )
+
+    /**
+     * The look the user pinned from a track (Android only). Its cover is the
+     * official one from [albumArtStore], or the CDN; its colors come from the
+     * wallpaper's own color pass, sharing the album's stored colors.
+     */
+    val pinnedTheme = PinnedThemeRepository(
+        store = PinnedThemeStore(File(app.filesDir, "pinned_theme")),
+        capture = PinnedThemeCapture(
+            artStore = albumArtStore,
+            art = artDownloader,
+            colorsOf = { bytes, stored -> withContext(Dispatchers.Default) { renderer.themeColorsOf(bytes, stored) } },
+        ),
+        scope = appScope,
     )
 
     val applier = WallpaperApplier(SystemWallpaperPort(app))
