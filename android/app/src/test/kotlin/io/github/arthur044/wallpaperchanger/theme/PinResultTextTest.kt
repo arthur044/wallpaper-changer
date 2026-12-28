@@ -21,4 +21,10 @@ class PinResultTextTest {
         assertEquals(R.string.theme_not_saved, PinResult.NotSaved.message())
         assertEquals(R.string.theme_failed, PinResult.Failed.message())
     }
+
+    @Test
+    fun `a clear that failed says so instead of claiming the theme is gone`() {
+        assertEquals(R.string.theme_cleared, clearMessage(cleared = true))
+        assertEquals(R.string.theme_clear_failed, clearMessage(cleared = false))
+    }
 }

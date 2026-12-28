@@ -12,3 +12,7 @@ fun PinResult.message(): Int = when (this) {
     PinResult.NotSaved -> R.string.theme_not_saved
     PinResult.Failed -> R.string.theme_failed
 }
+
+/** The short line the main screen shows after a clear request: whether the theme is gone. */
+@StringRes
+fun clearMessage(cleared: Boolean): Int = if (cleared) R.string.theme_cleared else R.string.theme_clear_failed

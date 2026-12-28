@@ -154,6 +154,7 @@
     <string name="theme_colors_description">Cores do tema fixado</string>
     <string name="theme_pinned">Tema fixado. Ele fica até você trocar ou limpar.</string>
     <string name="theme_cleared">Tema removido.</string>
+    <string name="theme_clear_failed">Não foi possível remover o tema. Tente de novo.</string>
     <string name="theme_not_pinnable">Esta faixa não tem capa do Spotify para usar como tema.</string>
     <string name="theme_offline">Sem conexão: é preciso internet para baixar a capa. Tente de novo.</string>
     <string name="theme_not_saved">Não foi possível salvar o tema. Tente de novo.</string>

@@ -160,6 +160,7 @@
     <string name="theme_colors_description">Colors of the pinned theme</string>
     <string name="theme_pinned">Theme pinned. It stays until you change or clear it.</string>
     <string name="theme_cleared">Theme cleared.</string>
+    <string name="theme_clear_failed">Could not clear the theme. Try again.</string>
     <string name="theme_not_pinnable">This track has no Spotify cover to use as a theme.</string>
     <string name="theme_offline">No connection: the cover has to be downloaded. Try again.</string>
     <string name="theme_not_saved">Could not save the theme. Try again.</string>

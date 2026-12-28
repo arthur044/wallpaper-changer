@@ -40,6 +40,7 @@ import io.github.arthur044.wallpaperchanger.share.LyricsShareViewModel
 import io.github.arthur044.wallpaperchanger.share.shareImageIntent
 import io.github.arthur044.wallpaperchanger.core.lyrics.shareTarget
 import io.github.arthur044.wallpaperchanger.core.theme.canPinTheme
+import io.github.arthur044.wallpaperchanger.theme.clearMessage
 import io.github.arthur044.wallpaperchanger.theme.message
 import io.github.arthur044.wallpaperchanger.core.spotify.ArtSource
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
@@ -259,8 +260,7 @@ fun MainScreen(
                 pinningTheme = true
                 scope.launch {
                     try {
-                        container.pinnedTheme.clear()
-                        themeMessage = R.string.theme_cleared
+                        themeMessage = clearMessage(container.pinnedTheme.clear())
                     } finally {
                         pinningTheme = false
                     }
