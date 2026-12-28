@@ -36,7 +36,7 @@ números gerados pelo código Python.
 | Funcionalidade | Onde | Decisão |
 |---|---|---|
 | "Compartilhar letra" (§2.5) | só Android | — |
-| Tema fixado, seção na tela principal, bloco do tema nas Configurações rápidas, cores do sistema (`WallpaperColors`) e cor na notificação do sync (§2.7) | só Android | 2026-12-27 |
+| Tema fixado, seção na tela principal, bloco do tema nas Configurações rápidas e cor na notificação do sync (§2.7) | só Android | 2026-12-27 |
 | Widget do tema na tela inicial (§2.7) | só Android | 2026-12-27 |
 | Widget de letra sincronizada | nas duas, cada uma com o seu: desktop em Qt (§2.6), Android na tela inicial (§2.7) | 2026-12-27; substitui a de 2026-09-28 ("só no desktop") |
 | Mascote | só desktop | — |
@@ -195,7 +195,7 @@ com `mesh` ou `art_glow` ligados.
 
 | Módulo | Conteúdo | Dependência de Android |
 |---|---|---|
-| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, cores do sistema, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
+| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
 | `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`) e widgets (`widget/`) | Sim |
 
 DI manual: um `AppContainer` por processo (`WallpaperApp.kt`) com uma instância de cada
@@ -436,7 +436,6 @@ faixa do wallpaper (shareTarget) ─► PinnedThemeRepository.pin
    └─ PinnedThemeCapture: capa do AlbumArtStore ─(ausente ou danificada)─► CDN do Spotify
         └─ WallpaperRenderer.themeColorsOf (mesmo ColorThief e fallback do wallpaper)
              └─ PinnedThemeStore (files/pinned_theme) ─► theme: StateFlow<PinnedTheme?>
-                  ├─ LiveWallpaperService.onComputeColors  (cores do sistema)
                   ├─ ThemeWidgets                         (widget do tema)
                   ├─ SyncService / SyncNotifications      (cor da notificação)
                   ├─ ThemeTileService                     (bloco)
@@ -449,20 +448,14 @@ faixa do wallpaper (shareTarget) ─► PinnedThemeRepository.pin
 | `PinnedThemeCapture` (`:core`) | Usa a capa do `AlbumArtStore`. Se ela sumiu ou não decodifica, baixa de novo do CDN (mesmo `ArtSource` do wallpaper) e guarda. Nunca usa a miniatura do MediaSession e nunca chama a API Web. As cores vêm do mesmo passe do wallpaper, reaproveitando as `AlbumColors` guardadas |
 | `PinnedThemeStore` (`:core`) | `theme.json` (versão 1) e `art.bin`. Cada arquivo é gravado ao lado e renomeado, a capa primeiro. O JSON leva o SHA-256 da capa: arquivo ausente, danificado, de outra versão ou com hash divergente = "sem tema". `clear()` apaga o `theme.json` primeiro e devolve `false` se algum arquivo ficou |
 | `PinnedThemeRepository` (`:app`) | Um por processo. Lê o disco uma vez no início; uma mudança por vez (`Mutex`); grava antes de publicar. Resultados: `Pinned`, `NotPinnable`, `Offline` (CDN falhou), `NotSaved`, `Failed` (erro inesperado: registra e relê o disco, nunca derruba o processo). `clear()` devolve `false` quando o arquivo não pôde ser apagado; aí o tema publicado é o que ficou no disco |
-| `PinnedThemeSection` (`:app`) | Seção "Tema fixado" na tela principal: prévia (capa, faixa, artista, amostras de cor), "Usar esta música como tema" (só com `canPinTheme` da faixa do botão de compartilhar), "Limpar tema", fundo do widget, cor da notificação e o aviso das cores do sistema |
+| `PinnedThemeSection` (`:app`) | Seção "Tema fixado" na tela principal: prévia (capa, faixa, artista, amostras de cor), "Usar esta música como tema" (só com `canPinTheme` da faixa do botão de compartilhar), "Limpar tema", fundo do widget e cor da notificação. Se limpar falha, mostra "Não foi possível remover o tema" e o tema continua |
 | `ThemeTileService` (`:app`) | Bloco "Tema fixado". Ativo com tema; inativo se a faixa do wallpaper pode ser fixada; indisponível sem nada. O toque alterna: limpa o tema ou fixa a faixa do wallpaper, nunca troca um tema por outro. Com o celular bloqueado, pede o desbloqueio antes. Com o status ainda `Starting`, abre o app |
 
 A faixa que pode ser fixada é a do botão de compartilhar (`shareTarget`, §2.5): `Showing`
 ou `Idle` com `onScreen`.
 
-**Cores do sistema (Material You):** o `LiveWallpaperService` devolve o tema em
-`onComputeColors` (Android 8.1+) e chama `notifyColorsChanged` a cada fixar, trocar ou
-limpar. `systemColorsOf` (`:core`): primária = dominante; secundária e terciária = os
-primeiros acentos, na ordem da paleta, a pelo menos 48 de distância RGB das já escolhidas.
-Dicas de texto escuro (luminância ≥ 140) e tema escuro (< 100) só do Android 12 em diante
-(construtor público). Sem tema, vale o padrão do sistema. **Só com `smooth_transition`**: com
-`setBitmap` não há live wallpaper, e a seção mostra o aviso com o botão "Ligar transição
-suave".
+O tema não muda as cores do sistema (Material You): o live wallpaper não informa
+`WallpaperColors` próprias (§4).
 
 **Cor da notificação do sync (`notification_tint`):** `off` (padrão, notificação como antes),
 `color` (`setColor` com a dominante) ou `colorized` (`setColorized`, permitido para serviço em
@@ -732,7 +725,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | Tema fixado congelado (capa e cores), em arquivo próprio fora de `Settings` | É escolha do usuário e não deve mudar com a música. Guardar os bytes da capa mantém o widget e as cores sem rede, mesmo depois da eviction do `AlbumArtStore` |
 | SHA-256 da capa dentro do `theme.json` | Um crash entre os dois renames, ou um arquivo danificado, vira "sem tema" em vez de um tema com a capa errada |
 | Cores do tema pelo mesmo passe do wallpaper | Mesmas cores do ColorThief portado e das `AlbumColors` guardadas; nada de `androidx.palette` |
-| Cores do sistema só pelo live wallpaper | O sistema só pede `WallpaperColors` a um `WallpaperService`. Com `setBitmap` ele calcula as cores da imagem |
+| Tema fixado não muda as cores do sistema (removido; decisão do usuário em 2026-12-27) | No A71, a One UI 5.1 não usa as cores do live wallpaper na Paleta de cores, mesmo com `WallpaperManager.getWallpaperColors(FLAG_SYSTEM)` devolvendo as cores do tema (medido com um probe temporário). Não propor de novo sem um aparelho que use essas cores |
+| Manter "Cor" e "Colorida" na notificação | Na One UI 5.1, `setColor` pinta só o círculo do ícone e `setColorized` pinta o cartão inteiro. Decisão do usuário: manter as duas |
 | Bloco do tema alterna, nunca troca | Um toque que substitui o tema em silêncio é fácil de dar por engano; trocar fica para a tela principal, que mostra o tema novo |
 | Widget de letra fora do `SyncEngine`, posição pelo MediaSession dos donos existentes | O sync não pode gastar rede com letra. Um terceiro coletor do MediaSession duplicaria trabalho; o `PlaybackSlot` reaproveita o que o serviço ou o listener já recebem |
 | Desenho do widget de letra agendado pela próxima linha, sem tick | O launcher recebe uma atualização por linha, não por segundo. Pausado ou com a tela desligada, nada roda |
@@ -766,7 +760,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #18 | Android: "Compartilhar letra" também com a música pausada (§2.5). Testado no A71 (debug) |
 | #19 | Desktop + Android: cache em disco da capa original e das cores por álbum (§3.1, §3.2). Desktop medido; Android testado à mão no A71 pelo usuário (troca de estilo sem esperar o download) e não medido |
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
-| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, cores do sistema via live wallpaper, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). Instrumentados rodados no A71 em `581ac8a` (§5.2); falta teste manual das funções no aparelho |
+| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). `:core` com 527 testes. Testado à mão no A71 (One UI 5.1, debug): notificação, os dois widgets e CPU (§5.2). O bloco do tema não foi testado à mão |
 
 ### 5.2 Limitações conhecidas
 
@@ -847,17 +841,21 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   próprio `init.tcl`/`tk.tcl` ao abrir uma raiz Tk ("couldn't read file ...: No error",
   `tcl_findLibrary`), e a raiz seguinte no mesmo processo abre. A fixture do teste tenta a raiz
   até 5 vezes, e o `windows.yml` roda o arquivo até 3 vezes em processos novos.
-- **Tema fixado e widgets (§2.7), sem teste manual no A71:**
-  - não se sabe se a One UI usa as cores de `onComputeColors` na paleta do sistema, nem como
-    ela mostra `setColor`/`setColorized` na notificação do sync;
-  - não testado como o launcher da Samsung mostra os dois widgets (tamanhos, prévia, cantos,
-    gradiente) nem se ele aceita o bitmap da capa (~350 KB em 300×300) pelo `RemoteViews`;
-  - consumo de bateria do widget de letra não medido (um desenho por linha cantada, com a
-    tela ligada);
-  - testes instrumentados rodados no A71 em `581ac8a` (`:app:connectedDebugAndroidTest`):
-    165 testes, 164 passaram e o `DesktopColorParityTest` foi pulado (sem as capas, §5.2
-    "Lacunas de teste"). O `MainContentTest` passou inteiro (36), com os 9 novos da seção do
-    tema. Eles cobrem a interface, não a One UI, o launcher nem a bateria;
+- **Tema fixado e widgets (§2.7), teste manual no A71 (One UI 5.1, build debug):**
+  - notificação: "Cor" (`setColor`) pinta só o círculo do ícone; "Colorida" (`setColorized`)
+    deixa o cartão inteiro na cor do tema. As duas ficam (§4);
+  - os dois widgets aparecem no launcher da One UI e são desenhados. O de letra troca de
+    linha nas cores do tema. Logo depois de pular a música, mostra "Nada tocando" até o
+    wallpaper alcançar a faixa nova (menos de 25 s nesse teste): esperado, por causa do
+    `sameTrack`;
+  - o bloco do tema não foi testado à mão;
+  - CPU aproximada: 0,47 s em 180 s (cerca de 0,26% de um núcleo), com tela ligada, música,
+    live wallpaper, os dois widgets e o sync. Bateria em horas e com a tela desligada: não
+    medido;
+  - testes instrumentados (`:app:connectedDebugAndroidTest`) rodados no A71 num build que
+    ainda tinha as cores do sistema: 165 testes, 164 passaram e o `DesktopColorParityTest`
+    foi pulado (sem as capas, §5.2 "Lacunas de teste"). O `MainContentTest` passou inteiro.
+    O HEAD atual não rodou no aparelho; dele só saíram os 2 testes do aviso das cores;
   - `sameTrack` cobre os formatos de colaboração dos testes; não conferido no aparelho como o
     MediaSession do Spotify escreve o artista frente à API Web em faixas reais;
   - o widget de letra só segue a reprodução neste aparelho, com "Reagir na hora" e acesso a
@@ -876,8 +874,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    Abertos: #21 (fase 1: a suíte roda no Linux, caminhos XDG) e #22 (fase 2, etapa 8:
    `MprisWatcher`). Antes do merge do #21, a suíte precisa passar no Windows. O resto do
    Linux entra neste documento depois do merge.
-2. **Testar à mão no A71 o tema fixado e os widgets** (§2.7, §5.2): cores do sistema, notificação,
-   os dois widgets e o bloco; medir a bateria do widget de letra.
+2. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
+   bateria do widget de letra em horas e rodar os instrumentados no HEAD.
 3. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
    compartilhar capa).
 4. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
