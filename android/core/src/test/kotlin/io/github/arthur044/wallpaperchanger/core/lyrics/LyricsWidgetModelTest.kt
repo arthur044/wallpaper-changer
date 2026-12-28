@@ -11,8 +11,8 @@ class LyricsWidgetModelTest {
     private val found = SyncedLyricsState.Found(lines)
     private fun playing(positionMs: Long, speed: Float = 1f) = PlaybackTimeline(key, positionMs, updatedAtMs = 0, speed = speed, isPlaying = true)
 
-    private fun frame(timeline: PlaybackTimeline?, lyrics: SyncedLyricsState? = found, nowMs: Long = 0, access: Boolean = true, trackKey: String? = key) =
-        lyricsWidgetFrame(access, trackKey, timeline, lyrics, nowMs)
+    private fun frame(timeline: PlaybackTimeline?, lyrics: SyncedLyricsState? = found, nowMs: Long = 0, access: Boolean = true, sameTrack: Boolean = true) =
+        lyricsWidgetFrame(access, sameTrack, timeline, lyrics, nowMs)
 
     @Test
     fun `before the first line it shows the first as next, due when it starts`() {
@@ -45,9 +45,8 @@ class LyricsWidgetModelTest {
 
     @Test
     fun `another track's position, no position or no track show nothing playing`() {
-        assertEquals(LyricsWidgetView.Empty, frame(playing(6_000).copy(trackKey = "rush::yyz")).view)
+        assertEquals(LyricsWidgetView.Empty, frame(playing(6_000), sameTrack = false).view)
         assertEquals(LyricsWidgetView.Empty, frame(null).view)
-        assertEquals(LyricsWidgetView.Empty, frame(playing(6_000), trackKey = null).view)
     }
 
     @Test

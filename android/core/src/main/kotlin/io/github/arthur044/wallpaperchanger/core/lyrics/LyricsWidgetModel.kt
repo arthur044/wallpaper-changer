@@ -38,20 +38,20 @@ sealed interface SyncedLyricsState {
 }
 
 /**
- * The widget for [trackKey], the track on the wallpaper (null: none), at
- * elapsedRealtime [nowMs]. The position comes from [timeline] only if it is
- * that track's. While playing, the next update is due when the next line
+ * The widget for the track on the wallpaper, at elapsedRealtime [nowMs].
+ * [sameTrack] says whether [timeline] is that track's (false with no track or
+ * no timeline); the position is used only then. While playing, the next update is due when the next line
  * starts, at the playback speed; paused, the line stays and nothing is due.
  */
 fun lyricsWidgetFrame(
     access: Boolean,
-    trackKey: String?,
+    sameTrack: Boolean,
     timeline: PlaybackTimeline?,
     lyrics: SyncedLyricsState?,
     nowMs: Long,
 ): LyricsWidgetFrame {
     if (!access) return LyricsWidgetFrame(LyricsWidgetView.NoAccess)
-    if (trackKey == null || timeline == null || timeline.trackKey != trackKey) return LyricsWidgetFrame(LyricsWidgetView.Empty)
+    if (!sameTrack || timeline == null) return LyricsWidgetFrame(LyricsWidgetView.Empty)
     val lines = when (lyrics) {
         null, SyncedLyricsState.Loading -> return LyricsWidgetFrame(LyricsWidgetView.Loading)
         SyncedLyricsState.None -> return LyricsWidgetFrame(LyricsWidgetView.NoSyncedLyrics)

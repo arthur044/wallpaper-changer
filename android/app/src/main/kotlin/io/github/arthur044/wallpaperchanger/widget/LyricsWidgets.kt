@@ -18,6 +18,7 @@ import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsWidgetView
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsState
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsWidgetFrame
+import io.github.arthur044.wallpaperchanger.core.lyrics.sameTrack
 import io.github.arthur044.wallpaperchanger.core.render.LIGHT_TEXT
 import io.github.arthur044.wallpaperchanger.core.render.textColorFor
 import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
@@ -89,14 +90,16 @@ class LyricsWidgets(
         val access = inputs.useMediaSession && context.notificationAccessGranted()
         val track = inputs.track
         val key = track?.let { trackKey(it.artistName, it.trackName) }
+        // The session names collaborations its own way: matched by title and first artist.
+        val same = track != null && inputs.timeline?.let { sameTrack(track.artistName, track.trackName, it.trackKey) } == true
         // Looked up only for the track whose position is known: that is the one playing here.
         var lyrics = key?.let(cache::state)
-        if (access && key != null && inputs.timeline?.trackKey == key && lyrics == null) {
+        if (access && key != null && same && lyrics == null) {
             draw(ids, LyricsWidgetView.Loading, inputs.theme)
             lyrics = cache.load(key, LyricsQuery.of(track))
         }
         while (true) {
-            val frame = lyricsWidgetFrame(access, key, inputs.timeline, lyrics ?: SyncedLyricsState.Loading, SystemClock.elapsedRealtime())
+            val frame = lyricsWidgetFrame(access, same, inputs.timeline, lyrics ?: SyncedLyricsState.Loading, SystemClock.elapsedRealtime())
             draw(ids, frame.view, inputs.theme)
             delay(frame.nextUpdateInMs ?: return)
         }
