@@ -103,10 +103,16 @@ class SyncService : Service() {
             .collectLatest { wanted ->
                 if (!wanted || !notificationAccessGranted()) {
                     engine.onLocalTrack(null)
+                    container.publishPlayback(null)
                     return@collectLatest
                 }
-                MediaSessionProbe(this).snapshots().collect { snapshot ->
-                    engine.onLocalTrack(snapshot.toLocalTrack())
+                try {
+                    MediaSessionProbe(this).snapshots().collect { snapshot ->
+                        engine.onLocalTrack(snapshot.toLocalTrack())
+                        container.publishPlayback(snapshot.toTimeline())
+                    }
+                } finally {
+                    container.publishPlayback(null)
                 }
             }
     }

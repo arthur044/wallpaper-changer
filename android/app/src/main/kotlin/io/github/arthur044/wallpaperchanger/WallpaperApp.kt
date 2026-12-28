@@ -51,6 +51,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -159,6 +162,21 @@ class AppContainer(app: Application) {
     )
 
     val syncController = SyncController(app, settings, spotifyAuth, appScope)
+
+    private val playbackState = MutableStateFlow<PlaybackTimeline?>(null)
+
+    /**
+     * Where the track playing on this phone is, from Spotify's session, while
+     * one of the two sync owners (SyncService, or SpotifyMediaListener in local
+     * mode) follows it; null otherwise. Published by them only: no third
+     * MediaSession collector.
+     */
+    val playback: StateFlow<PlaybackTimeline?> = playbackState.asStateFlow()
+
+    /** For the sync owners: the latest timeline from the session they follow, or null when they stop. */
+    fun publishPlayback(timeline: PlaybackTimeline?) {
+        playbackState.value = timeline
+    }
 
     /**
      * Lyrics for the share screen, in memory only. Only the main screen asks,

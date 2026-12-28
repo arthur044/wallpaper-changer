@@ -8,6 +8,8 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import io.github.arthur044.wallpaperchanger.core.sync.LocalTrack
+import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
+import io.github.arthur044.wallpaperchanger.core.trackKey
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -20,8 +22,19 @@ data class MediaSnapshot(
     val isPlaying: Boolean,
     val atMillis: Long,
     val durationMs: Long? = null,
+    /** PlaybackState's position at [positionUpdatedAt]; null when the session doesn't know it. */
+    val positionMs: Long? = null,
+    /** PlaybackState.lastPositionUpdateTime, on the elapsedRealtime clock. */
+    val positionUpdatedAt: Long = 0,
+    val playbackSpeed: Float = 1f,
 ) {
     fun toLocalTrack() = LocalTrack(title, artist, isPlaying, album, durationMs)
+
+    /** Where the track is, for following it (the lyrics widget); null when the position is unknown. */
+    fun toTimeline(): PlaybackTimeline? {
+        val position = positionMs ?: return null
+        return PlaybackTimeline(trackKey(artist, title), position, positionUpdatedAt, playbackSpeed, isPlaying, durationMs)
+    }
 }
 
 const val SPOTIFY_PACKAGE = "com.spotify.music"
@@ -41,15 +54,19 @@ class MediaSessionProbe(private val context: Context, private val now: () -> Lon
 
         fun emit(controller: MediaController) {
             val metadata = controller.metadata ?: return
+            val playback = controller.playbackState
             trySend(
                 MediaSnapshot(
                     title = metadata.getString(MediaMetadata.METADATA_KEY_TITLE),
                     artist = metadata.getString(MediaMetadata.METADATA_KEY_ARTIST),
                     album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM),
-                    isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
+                    isPlaying = playback?.state == PlaybackState.STATE_PLAYING,
                     atMillis = now(),
                     // getLong answers 0 for a key the session never set.
                     durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).takeIf { it > 0 },
+                    positionMs = playback?.position?.takeIf { it != PlaybackState.PLAYBACK_POSITION_UNKNOWN },
+                    positionUpdatedAt = playback?.lastPositionUpdateTime ?: 0,
+                    playbackSpeed = playback?.playbackSpeed ?: 1f,
                 ),
             )
         }
