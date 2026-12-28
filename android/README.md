@@ -52,7 +52,9 @@ ele pede o desbloqueio). O tema alimenta:
 - **as cores do sistema (Material You)**, só com a transição suave ligada, porque o sistema
   só pede cores ao live wallpaper;
 - **o widget do tema** na tela inicial: capa, faixa e artista, com fundo sólido ou gradiente
-  ("Fundo do widget"). Tocar abre a faixa no Spotify;
+  ("Fundo do widget"). Tocar abre a faixa no Spotify; se o tema foi fixado no modo local
+  (sem id da faixa no Spotify), abre o app do Spotify, ou este app se o Spotify não estiver
+  instalado;
 - **a cor da notificação do sync** ("Notificação": Normal, Cor ou Colorida). No modo local
   não há notificação para colorir.
 

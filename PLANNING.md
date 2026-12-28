@@ -447,8 +447,8 @@ faixa do wallpaper (shareTarget) ─► PinnedThemeRepository.pin
 |---|---|
 | `PinnedTheme` (`:core`) | Álbum, faixa, artista, URL da capa, dominante, acentos, `pinnedAtMs` e os bytes da capa oficial. `trackId` só guarda id do Spotify: a chave local `artista::título` vira `null`. `canPinTheme` exige álbum e URL da capa |
 | `PinnedThemeCapture` (`:core`) | Usa a capa do `AlbumArtStore`. Se ela sumiu ou não decodifica, baixa de novo do CDN (mesmo `ArtSource` do wallpaper) e guarda. Nunca usa a miniatura do MediaSession e nunca chama a API Web. As cores vêm do mesmo passe do wallpaper, reaproveitando as `AlbumColors` guardadas |
-| `PinnedThemeStore` (`:core`) | `theme.json` (versão 1) e `art.bin`. Cada arquivo é gravado ao lado e renomeado, a capa primeiro. O JSON leva o SHA-256 da capa: arquivo ausente, danificado, de outra versão ou com hash divergente = "sem tema" |
-| `PinnedThemeRepository` (`:app`) | Um por processo. Lê o disco uma vez no início; uma mudança por vez (`Mutex`); grava antes de publicar. Resultados: `Pinned`, `NotPinnable`, `Offline` (CDN falhou), `NotSaved`, `Failed` (erro inesperado: registra e relê o disco, nunca derruba o processo) |
+| `PinnedThemeStore` (`:core`) | `theme.json` (versão 1) e `art.bin`. Cada arquivo é gravado ao lado e renomeado, a capa primeiro. O JSON leva o SHA-256 da capa: arquivo ausente, danificado, de outra versão ou com hash divergente = "sem tema". `clear()` apaga o `theme.json` primeiro e devolve `false` se algum arquivo ficou |
+| `PinnedThemeRepository` (`:app`) | Um por processo. Lê o disco uma vez no início; uma mudança por vez (`Mutex`); grava antes de publicar. Resultados: `Pinned`, `NotPinnable`, `Offline` (CDN falhou), `NotSaved`, `Failed` (erro inesperado: registra e relê o disco, nunca derruba o processo). `clear()` devolve `false` quando o arquivo não pôde ser apagado; aí o tema publicado é o que ficou no disco |
 | `PinnedThemeSection` (`:app`) | Seção "Tema fixado" na tela principal: prévia (capa, faixa, artista, amostras de cor), "Usar esta música como tema" (só com `canPinTheme` da faixa do botão de compartilhar), "Limpar tema", fundo do widget, cor da notificação e o aviso das cores do sistema |
 | `ThemeTileService` (`:app`) | Bloco "Tema fixado". Ativo com tema; inativo se a faixa do wallpaper pode ser fixada; indisponível sem nada. O toque alterna: limpa o tema ou fixa a faixa do wallpaper, nunca troca um tema por outro. Com o celular bloqueado, pede o desbloqueio antes. Com o status ainda `Starting`, abre o app |
 
@@ -474,13 +474,18 @@ quando muda o status, o tema ou a opção. O modo local não tem notificação: 
 do Android 12), faixa e artista. Fundo `solid` (dominante) ou `gradient` (dominante → primeiro
 acento), pela chave `theme_widget_background`; cor do texto por `textColorFor`, como no
 wallpaper. Sem tema, mostra o convite para fixar. `updatePeriodMillis = 0`: redesenha só quando
-o tema ou a opção mudam, ou quando o launcher pede. Toque → `WidgetTapActivity` (invisível),
-que tenta nesta ordem a faixa no Spotify (`spotify:track:<id>`, só id base62), o Spotify e o
-app.
+o tema ou a opção mudam, ou quando o launcher pede (`ThemeWidgetProvider`, com `goAsync`).
+Toque → `WidgetTapActivity` (invisível), que tenta nesta ordem a faixa no Spotify
+(`spotify:track:<id>`, só id base62), o Spotify e o app. Sem id do Spotify (tema fixado no
+modo local, `trackId` nulo), começa pelo Spotify. O `PendingIntent` leva nos extras se havia
+tema e o `trackId` do desenho: um toque que inicia o processo acerta o destino antes de o tema
+ser lido do disco. Sem os extras, a activity usa o tema em memória.
 
 **Widget de letra sincronizada (`LyricsWidgets`, `widget_lyrics.xml`):** a linha cantada e a
 próxima, da faixa do wallpaper (`SyncEngine.onScreen`), sobre a dominante do tema (sem tema,
-fundo neutro). Toque abre o app.
+fundo neutro). Toque abre o app. Quando o launcher pede (`LyricsWidgetProvider`), o
+`goAsync` mantém o processo vivo até o `follow` desenhar ou decidir que não há o que desenhar,
+no máximo 5 s; não espera a busca da letra.
 
 ```
 SyncService / SpotifyMediaListener ─► MediaSessionProbe (posição, velocidade, elapsedRealtime)
@@ -498,8 +503,8 @@ LyricsWidgets.follow: tela ligada + widget na tela + sync ligado + acesso a noti
 | `PlaybackTimeline` (`:core`) | Porte do `TimelineSample`: posição no `elapsedRealtime`, extrapolada pela velocidade enquanto toca, parada em pausa, presa entre 0 e a duração. Leva a `trackKey` da sessão |
 | `PlaybackSlot` (`:core`) | Última timeline. Só os dois donos do engine escrevem (sem terceiro coletor do MediaSession). Cada dono só limpa a timeline que ele mesmo publicou |
 | `sameTrack` (`:core`, `TrackMatch.kt`) | A faixa do wallpaper (nomes da API Web) e a da sessão são a mesma se o título bate (depois de `cleanTitle` e `normalize`) e o artista é igual ou o primeiro artista bate. A sessão escreve colaborações de outro jeito ("A, B", "A & B", "A feat. B") |
-| `SyncedLyricsCache` (`:core`) | Uma busca por faixa, as 32 mais recentes em memória (achou ou não). Uma falha fica marcada só para aquela faixa, até outra faixa ou até a tela ligar de novo |
-| `lyricsWidgetFrame` (`:core`) | Estados `Empty`, `NoAccess`, `Loading`, `NoSyncedLyrics`, `Unavailable`, `Lines`. Tocando, o próximo desenho é no início da próxima linha (pela velocidade, mínimo 100 ms). Pausado, nada é agendado |
+| `SyncedLyricsCache` (`:core`) | Uma busca por faixa, as 32 mais recentes em memória (achou ou não). A busca roda no `appScope` como um `Deferred` por faixa: se o widget recomeça no meio (seek, rajada de atualizações da sessão), ela continua, e o próximo pedido da mesma faixa espera a mesma busca. Uma falha (qualquer exceção) fica marcada só para aquela faixa, até outra faixa ou até a tela ligar de novo |
+| `lyricsWidgetFrame` (`:core`) | Estados `Empty`, `NoAccess`, `Loading`, `NoSyncedLyrics`, `Unavailable`, `Lines`. Tocando, o próximo desenho é no início da próxima linha (pela velocidade, mínimo 100 ms). Com a duração conhecida, uma linha no fim da faixa ou depois dele (linha vazia final, letra de outra versão mais longa) não é agendada, nem nada depois que a posição chega ao fim. Pausado, nada é agendado |
 
 Regras do widget de letra:
 
