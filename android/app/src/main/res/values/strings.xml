@@ -163,4 +163,5 @@
     <string name="theme_not_pinnable">This track has no Spotify cover to use as a theme.</string>
     <string name="theme_offline">No connection: the cover has to be downloaded. Try again.</string>
     <string name="theme_not_saved">Could not save the theme. Try again.</string>
+    <string name="theme_failed">Could not pin the theme. Try again.</string>
 </resources>

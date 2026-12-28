@@ -10,4 +10,5 @@ fun PinResult.message(): Int = when (this) {
     PinResult.NotPinnable -> R.string.theme_not_pinnable
     PinResult.Offline -> R.string.theme_offline
     PinResult.NotSaved -> R.string.theme_not_saved
+    PinResult.Failed -> R.string.theme_failed
 }

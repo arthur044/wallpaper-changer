@@ -19,5 +19,6 @@ class PinResultTextTest {
         assertEquals(R.string.theme_not_pinnable, PinResult.NotPinnable.message())
         assertEquals(R.string.theme_offline, PinResult.Offline.message())
         assertEquals(R.string.theme_not_saved, PinResult.NotSaved.message())
+        assertEquals(R.string.theme_failed, PinResult.Failed.message())
     }
 }

@@ -157,4 +157,5 @@
     <string name="theme_not_pinnable">Esta faixa não tem capa do Spotify para usar como tema.</string>
     <string name="theme_offline">Sem conexão: é preciso internet para baixar a capa. Tente de novo.</string>
     <string name="theme_not_saved">Não foi possível salvar o tema. Tente de novo.</string>
+    <string name="theme_failed">Não foi possível fixar o tema. Tente de novo.</string>
 </resources>

@@ -6,6 +6,7 @@ import io.github.arthur044.wallpaperchanger.core.spotify.TransientNetworkExcepti
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedTheme
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeCapture
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,9 @@ sealed interface PinResult {
 
     /** The theme was worked out but could not be saved. */
     data object NotSaved : PinResult
+
+    /** Something unexpected went wrong; the theme on screen is the one on disk. */
+    data object Failed : PinResult
 }
 
 /**
@@ -41,6 +45,7 @@ class PinnedThemeRepository(
     private val capture: PinnedThemeCapture,
     scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val warn: (String, Throwable?) -> Unit = { message, e -> Log.w(TAG, message, e) },
 ) {
     private val state = MutableStateFlow<PinnedTheme?>(null)
     val theme: StateFlow<PinnedTheme?> = state.asStateFlow()
@@ -54,21 +59,38 @@ class PinnedThemeRepository(
         }
     }
 
+    /**
+     * Pins [track]'s theme. Never throws but for cancellation: it runs from a
+     * fire-and-forget launch in the app scope, where an escaped exception
+     * would end the process.
+     */
     suspend fun pin(track: NowPlaying): PinResult = lock.withLock {
+        try {
+            pinLocked(track)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            warn("Pinning the theme for album ${track.albumId} failed", e)
+            state.value = runCatching { withContext(io) { store.load() } }.getOrElse { state.value }
+            PinResult.Failed
+        }
+    }
+
+    private suspend fun pinLocked(track: NowPlaying): PinResult {
         val theme = try {
             capture.capture(track)
         } catch (e: TransientNetworkException) {
-            Log.w(TAG, "Could not download the cover for album ${track.albumId}", e)
-            return@withLock PinResult.Offline
-        } ?: return@withLock PinResult.NotPinnable
+            warn("Could not download the cover for album ${track.albumId}", e)
+            return PinResult.Offline
+        } ?: return PinResult.NotPinnable
         if (!withContext(io) { store.save(theme) }) {
-            Log.w(TAG, "Could not save the pinned theme for album ${theme.albumId}")
+            warn("Could not save the pinned theme for album ${theme.albumId}", null)
             // A failed save may have broken the old pair: show what disk holds now.
             state.value = withContext(io) { store.load() }
-            return@withLock PinResult.NotSaved
+            return PinResult.NotSaved
         }
         state.value = theme
-        PinResult.Pinned(theme)
+        return PinResult.Pinned(theme)
     }
 
     suspend fun clear() = lock.withLock {
