@@ -1,6 +1,11 @@
 package io.github.arthur044.wallpaperchanger.core.lyrics
 
 import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlin.math.ceil
 
 /** What the synced lyrics widget shows (Android only). */
@@ -81,39 +86,69 @@ const val MIN_UPDATE_DELAY_MS = 100L
  * nothing was) is kept for the [capacity] most recent tracks. A failure is
  * remembered for that track only, so it is not asked again until another
  * track comes, or [allowRetry] (screen turned on again).
+ *
+ * A lookup runs in [scope], not in the caller: a caller cancelled midway (the
+ * widget's inputs changed: a seek, a burst of session updates) leaves it
+ * running, and the next caller for the same track waits for that same lookup
+ * instead of starting another.
  */
 class SyncedLyricsCache(
     private val fetch: suspend (LyricsQuery) -> List<TimedLine>?,
+    private val scope: CoroutineScope,
     private val capacity: Int = DEFAULT_CAPACITY,
 ) {
+    private val lock = Any()
     private val known = object : LinkedHashMap<String, SyncedLyricsState>(capacity, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SyncedLyricsState>) = size > capacity
     }
+    private val inFlight = HashMap<String, Deferred<SyncedLyricsState>>()
     private var failedKey: String? = null
 
-    /** What is known for [key] without asking: null when it was never looked up. */
-    fun state(key: String): SyncedLyricsState? =
+    /** What is known for [key] without asking: null when it was never looked up, or is being looked up. */
+    fun state(key: String): SyncedLyricsState? = synchronized(lock) { stateLocked(key) }
+
+    private fun stateLocked(key: String): SyncedLyricsState? =
         known[key] ?: if (key == failedKey) SyncedLyricsState.Failed else null
 
-    /** [state], looking it up once if it is unknown. */
+    /** [state], looking it up once if it is unknown (or joining the lookup under way). */
     suspend fun load(key: String, query: LyricsQuery?): SyncedLyricsState {
-        state(key)?.let { return it }
-        if (query == null) return SyncedLyricsState.None.also { known[key] = it }
-        val found = try {
-            fetch(query)
-        } catch (e: LyricsUnavailableException) {
-            failedKey = key
-            return SyncedLyricsState.Failed
+        var started = false
+        val lookup = synchronized(lock) {
+            stateLocked(key)?.let { return it }
+            if (query == null) return SyncedLyricsState.None.also { known[key] = it }
+            inFlight.getOrPut(key) {
+                started = true
+                scope.async(start = CoroutineStart.LAZY) { lookup(key, query) }
+            }
         }
-        val state = found?.let(SyncedLyricsState::Found) ?: SyncedLyricsState.None
-        known[key] = state
-        if (failedKey == key) failedKey = null
-        return state
+        if (started) lookup.start() // outside the lock: an immediate dispatcher may run it right here
+        return lookup.await()
+    }
+
+    private suspend fun lookup(key: String, query: LyricsQuery): SyncedLyricsState {
+        val found: SyncedLyricsState? = try {
+            fetch(query)?.let(SyncedLyricsState::Found) ?: SyncedLyricsState.None
+        } catch (e: CancellationException) {
+            synchronized(lock) { inFlight.remove(key) }
+            throw e
+        } catch (e: Exception) { // LyricsUnavailableException, or anything unexpected
+            null
+        }
+        synchronized(lock) {
+            inFlight.remove(key)
+            if (found == null) {
+                failedKey = key
+                return SyncedLyricsState.Failed
+            }
+            known[key] = found
+            if (failedKey == key) failedKey = null
+            return found
+        }
     }
 
     /** The screen came back on: a failed lookup may be tried again. */
     fun allowRetry() {
-        failedKey = null
+        synchronized(lock) { failedKey = null }
     }
 
     companion object {

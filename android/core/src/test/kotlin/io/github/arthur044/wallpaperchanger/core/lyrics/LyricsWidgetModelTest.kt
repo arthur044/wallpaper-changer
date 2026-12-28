@@ -1,6 +1,10 @@
 package io.github.arthur044.wallpaperchanger.core.lyrics
 
 import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -79,7 +83,7 @@ class LyricsWidgetModelTest {
     @Test
     fun `each track is looked up once, found or not`() = runTest {
         var calls = 0
-        val cache = SyncedLyricsCache({ calls++; if (it.title == "Airbag") lines else null })
+        val cache = SyncedLyricsCache({ calls++; if (it.title == "Airbag") lines else null }, backgroundScope)
 
         assertEquals(found, cache.load(key, query))
         assertEquals(found, cache.load(key, query))
@@ -92,7 +96,7 @@ class LyricsWidgetModelTest {
     fun `a failure is not retried for the same track until another track or the screen comes back`() = runTest {
         var calls = 0
         var fail = true
-        val cache = SyncedLyricsCache({ calls++; if (fail) throw LyricsUnavailableException("offline") else lines })
+        val cache = SyncedLyricsCache({ calls++; if (fail) throw LyricsUnavailableException("offline") else lines }, backgroundScope)
 
         assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
         assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
@@ -106,9 +110,49 @@ class LyricsWidgetModelTest {
     }
 
     @Test
+    fun `two callers for the same track share one lookup`() = runTest {
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        val cache = SyncedLyricsCache({ calls++; gate.await(); lines }, backgroundScope)
+
+        val first = async { cache.load(key, query) }
+        val second = async { cache.load(key, query) }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(found, first.await())
+        assertEquals(found, second.await())
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `a caller cancelled midway leaves the lookup running for the next one`() = runTest {
+        var calls = 0
+        val gate = CompletableDeferred<Unit>()
+        val cache = SyncedLyricsCache({ calls++; gate.await(); lines }, backgroundScope)
+
+        val cancelled = launch { cache.load(key, query) }
+        runCurrent()
+        cancelled.cancel() // a seek: collectLatest starts over
+        val next = async { cache.load(key, query) }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(found, next.await())
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun `an unexpected error is a failure, not a crash`() = runTest {
+        val cache = SyncedLyricsCache({ error("bug") }, backgroundScope)
+
+        assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
+    }
+
+    @Test
     fun `turning the screen on allows one more try`() = runTest {
         var calls = 0
-        val cache = SyncedLyricsCache({ calls++; throw LyricsUnavailableException("offline") })
+        val cache = SyncedLyricsCache({ calls++; throw LyricsUnavailableException("offline") }, backgroundScope)
         cache.load(key, query)
 
         cache.allowRetry()
@@ -120,7 +164,7 @@ class LyricsWidgetModelTest {
     @Test
     fun `a track with nothing to ask about is none, with no lookup`() = runTest {
         var calls = 0
-        val cache = SyncedLyricsCache({ calls++; lines })
+        val cache = SyncedLyricsCache({ calls++; lines }, backgroundScope)
 
         assertEquals(SyncedLyricsState.None, cache.load(key, null))
         assertEquals(0, calls)
@@ -129,7 +173,7 @@ class LyricsWidgetModelTest {
     @Test
     fun `only the most recent tracks are kept`() = runTest {
         var calls = 0
-        val cache = SyncedLyricsCache({ calls++; lines }, capacity = 2)
+        val cache = SyncedLyricsCache({ calls++; lines }, backgroundScope, capacity = 2)
         cache.load("a", query)
         cache.load("b", query)
         cache.load("c", query)

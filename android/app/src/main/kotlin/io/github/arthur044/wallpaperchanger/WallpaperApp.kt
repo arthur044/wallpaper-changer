@@ -194,7 +194,7 @@ class AppContainer(app: Application) {
         playback = playback,
         settings = settings.settings,
         theme = pinnedTheme.theme,
-        cache = SyncedLyricsCache(lrclib::syncedLyrics),
+        cache = SyncedLyricsCache(lrclib::syncedLyrics, appScope),
     )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
