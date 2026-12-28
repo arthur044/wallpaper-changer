@@ -761,7 +761,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #18 | Android: "Compartilhar letra" também com a música pausada (§2.5). Testado no A71 (debug) |
 | #19 | Desktop + Android: cache em disco da capa original e das cores por álbum (§3.1, §3.2). Desktop medido; Android testado à mão no A71 pelo usuário (troca de estilo sem esperar o download) e não medido |
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
-| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, cores do sistema via live wallpaper, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). Falta teste manual no A71 |
+| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, cores do sistema via live wallpaper, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). Instrumentados rodados no A71 em `581ac8a` (§5.2); falta teste manual das funções no aparelho |
 
 ### 5.2 Limitações conhecidas
 
@@ -800,9 +800,9 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   vira "tablet" e ganha canvas quadrado. Não medido; medir no A71.
 - **Zoom no Android < 12:** a densidade vem dos resources da window context, que podem ficar
   presos à configuração da criação. Não tratado.
-- **Cache da arte original (#19):** o custo no Android não foi medido no A71. Os 5 testes
-  instrumentados novos de `WallpaperComposerTest` ainda não foram executados no aparelho
-  (só compilam); precisam do celular desbloqueado e de `leaveApksInstalledAfterRun`. O cache só evita download e cálculo de cor; a base do estilo novo ainda
+- **Cache da arte original (#19):** o custo no Android não foi medido no A71. Os testes
+  instrumentados de `WallpaperComposerTest`, inclusive os do #19, rodaram e passaram no A71
+  em `581ac8a`. O cache só evita download e cálculo de cor; a base do estilo novo ainda
   é composta (0,5–2,4 s).
 - **Compartilhar letra (#9):**
   - (#18) o botão aparece com a música pausada, pela faixa do wallpaper. **Limite:**
@@ -842,15 +842,17 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   próprio `init.tcl`/`tk.tcl` ao abrir uma raiz Tk ("couldn't read file ...: No error",
   `tcl_findLibrary`), e a raiz seguinte no mesmo processo abre. A fixture do teste tenta a raiz
   até 5 vezes, e o `windows.yml` roda o arquivo até 3 vezes em processos novos.
-- **Tema fixado e widgets (§2.7), nada testado à mão no A71:**
+- **Tema fixado e widgets (§2.7), sem teste manual no A71:**
   - não se sabe se a One UI usa as cores de `onComputeColors` na paleta do sistema, nem como
     ela mostra `setColor`/`setColorized` na notificação do sync;
   - não testado como o launcher da Samsung mostra os dois widgets (tamanhos, prévia, cantos,
     gradiente) nem se ele aceita o bitmap da capa (~350 KB em 300×300) pelo `RemoteViews`;
   - consumo de bateria do widget de letra não medido (um desenho por linha cantada, com a
     tela ligada);
-  - os testes instrumentados novos de `MainContentTest` (seção do tema) só compilam: falta
-    rodar no aparelho;
+  - testes instrumentados rodados no A71 em `581ac8a` (`:app:connectedDebugAndroidTest`):
+    165 testes, 164 passaram e o `DesktopColorParityTest` foi pulado (sem as capas, §5.2
+    "Lacunas de teste"). O `MainContentTest` passou inteiro (36), com os 9 novos da seção do
+    tema. Eles cobrem a interface, não a One UI, o launcher nem a bateria;
   - `sameTrack` cobre os formatos de colaboração dos testes; não conferido no aparelho como o
     MediaSession do Spotify escreve o artista frente à API Web em faixas reais;
   - o widget de letra só segue a reprodução neste aparelho, com "Reagir na hora" e acesso a
@@ -870,11 +872,11 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    `MprisWatcher`). Antes do merge do #21, a suíte precisa passar no Windows. O resto do
    Linux entra neste documento depois do merge.
 2. **Testar à mão no A71 o tema fixado e os widgets** (§2.7, §5.2): cores do sistema, notificação,
-   os dois widgets e o bloco; rodar os instrumentados novos de `MainContentTest`.
+   os dois widgets e o bloco; medir a bateria do widget de letra.
 3. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
    compartilhar capa).
-4. **Medir o cache da arte original no A71** (#19) e rodar no aparelho os 5 testes
-   instrumentados novos de `WallpaperComposerTest` (§5.2).
+4. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
+   aparelho.
 
 Entregues em #18 e #19 (mergeados em 2026-09-30): "Compartilhar letra" com a música pausada (#18) e o cache
 em disco da arte original e das cores (#19).
