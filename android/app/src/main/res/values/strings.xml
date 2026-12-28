@@ -150,4 +150,17 @@
     <string name="cover_style_wallpaper">Like the wallpaper</string>
     <string name="cover_style_custom">Custom</string>
     <string name="cover_failed">Couldn\'t prepare the image. Check your connection and try again.</string>
+
+    <string name="theme_section">Pinned theme</string>
+    <string name="theme_none">No theme pinned. Pick a song on the wallpaper to keep its look.</string>
+    <string name="theme_pin_button">Use this song as theme</string>
+    <string name="theme_pinning">Pinning theme…</string>
+    <string name="theme_clear_button">Clear theme</string>
+    <string name="theme_art_description">Cover of the pinned theme</string>
+    <string name="theme_colors_description">Colors of the pinned theme</string>
+    <string name="theme_pinned">Theme pinned. It stays until you change or clear it.</string>
+    <string name="theme_cleared">Theme cleared.</string>
+    <string name="theme_not_pinnable">This track has no Spotify cover to use as a theme.</string>
+    <string name="theme_offline">No connection: the cover has to be downloaded. Try again.</string>
+    <string name="theme_not_saved">Could not save the theme. Try again.</string>
 </resources>

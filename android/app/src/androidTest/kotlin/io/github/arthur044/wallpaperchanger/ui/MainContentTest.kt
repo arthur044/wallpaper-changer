@@ -17,6 +17,7 @@ import io.github.arthur044.wallpaperchanger.core.config.ArtFrame
 import io.github.arthur044.wallpaperchanger.core.config.BackgroundStyle
 import io.github.arthur044.wallpaperchanger.core.config.Settings
 import io.github.arthur044.wallpaperchanger.core.config.TextCard
+import io.github.arthur044.wallpaperchanger.core.render.Rgb
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -71,6 +72,54 @@ class MainContentTest {
         rule.onNodeWithTag(TAG_SHARE_COVER).performScrollTo().performClick()
 
         assertTrue(opened)
+    }
+
+    @Test
+    fun thePinButtonPinsTheTrackOnTheWallpaper() {
+        var pinned = false
+        show(state().copy(canPinTheme = true), MainCallbacks(onPinTheme = { pinned = true }))
+
+        rule.onNodeWithTag(TAG_PIN_THEME).performScrollTo().performClick()
+
+        assertTrue(pinned)
+    }
+
+    @Test
+    fun noPinnableTrackNoPinButtonAndNoThemeNoClearButton() {
+        show(state(status = SyncStatus.Idle))
+
+        rule.onNodeWithTag(TAG_PIN_THEME).assertDoesNotExist()
+        rule.onNodeWithTag(TAG_CLEAR_THEME).assertDoesNotExist()
+        rule.onNodeWithText(text(R.string.theme_none)).performScrollTo()
+    }
+
+    @Test
+    fun aPinnedThemeShowsItsPreviewAndCanBeCleared() {
+        var cleared = false
+        val theme = PinnedThemeUi(null, "Airbag", "Radiohead", Rgb(200, 28, 60), listOf(Rgb(1, 2, 3)))
+        show(state().copy(pinnedTheme = theme), MainCallbacks(onClearTheme = { cleared = true }))
+
+        rule.onNodeWithTag(TAG_THEME_PREVIEW).performScrollTo()
+        rule.onNodeWithTag(TAG_CLEAR_THEME).performScrollTo().performClick()
+
+        assertTrue(cleared)
+    }
+
+    @Test
+    fun whilePinningTheButtonsWaitAndTheOutcomeIsShown() {
+        val theme = PinnedThemeUi(null, "Airbag", "Radiohead", Rgb(200, 28, 60), emptyList())
+        show(
+            state().copy(
+                canPinTheme = true,
+                pinnedTheme = theme,
+                pinningTheme = true,
+                themeMessage = R.string.theme_offline,
+            ),
+        )
+
+        rule.onNodeWithTag(TAG_PIN_THEME).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag(TAG_CLEAR_THEME).performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag(TAG_THEME_MESSAGE).performScrollTo().assertTextEquals(text(R.string.theme_offline))
     }
 
     @Test

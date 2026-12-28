@@ -144,4 +144,17 @@
     <string name="cover_style_wallpaper">Igual ao wallpaper</string>
     <string name="cover_style_custom">Próprio</string>
     <string name="cover_failed">Não foi possível preparar a imagem. Confira a conexão e tente de novo.</string>
+
+    <string name="theme_section">Tema fixado</string>
+    <string name="theme_none">Nenhum tema fixado. Escolha uma música no wallpaper para manter o visual dela.</string>
+    <string name="theme_pin_button">Usar esta música como tema</string>
+    <string name="theme_pinning">Fixando o tema…</string>
+    <string name="theme_clear_button">Limpar tema</string>
+    <string name="theme_art_description">Capa do tema fixado</string>
+    <string name="theme_colors_description">Cores do tema fixado</string>
+    <string name="theme_pinned">Tema fixado. Ele fica até você trocar ou limpar.</string>
+    <string name="theme_cleared">Tema removido.</string>
+    <string name="theme_not_pinnable">Esta faixa não tem capa do Spotify para usar como tema.</string>
+    <string name="theme_offline">Sem conexão: é preciso internet para baixar a capa. Tente de novo.</string>
+    <string name="theme_not_saved">Não foi possível salvar o tema. Tente de novo.</string>
 </resources>

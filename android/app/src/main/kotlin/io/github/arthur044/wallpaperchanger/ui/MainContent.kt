@@ -1,5 +1,6 @@
 package io.github.arthur044.wallpaperchanger.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +67,14 @@ data class MainUiState(
     val canShareLyrics: Boolean = false,
     /** A track with Spotify art is on the wallpaper (the same track the lyrics share uses). */
     val canShareCover: Boolean = false,
+    /** The same track has an album and Spotify art, so it can become the pinned theme. */
+    val canPinTheme: Boolean = false,
+    /** The pinned theme, or null when none is pinned. */
+    val pinnedTheme: PinnedThemeUi? = null,
+    /** A pin or clear is under way. */
+    val pinningTheme: Boolean = false,
+    /** The outcome of the last pin or clear, as a string resource. */
+    @StringRes val themeMessage: Int? = null,
 )
 
 class MainCallbacks(
@@ -85,6 +94,8 @@ class MainCallbacks(
     val onOpenDebug: () -> Unit = {},
     val onShareLyrics: () -> Unit = {},
     val onShareCover: () -> Unit = {},
+    val onPinTheme: () -> Unit = {},
+    val onClearTheme: () -> Unit = {},
     val update: UpdateCallbacks = UpdateCallbacks(),
 )
 
@@ -104,6 +115,7 @@ fun MainContent(state: MainUiState, callbacks: MainCallbacks, modifier: Modifier
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
             if (!state.signedIn) SignedOutCard(callbacks.onConnect)
             StatusCard(state, callbacks)
+            PinnedThemeSection(state, callbacks)
             LookSection(state, callbacks)
             InstantSection(state, callbacks)
             AdvancedSection(state.settings, callbacks.onSettingsChange)
