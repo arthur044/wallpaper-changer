@@ -4,7 +4,11 @@ Documentação técnica do estado atual. Descreve **como o sistema funciona hoje
 foi construído. Uso e instalação estão no [README](README.md) e no
 [README do Android](android/README.md).
 
-Última revisão: 2026-10-01 · base: `main` @ `60bc314` (PRs #1–#20 mergeados)
+Última revisão: 2026-12-27 · base: `main` @ `b761d25` + branch `feat/pinned-theme` (tema
+fixado e widgets do Android, §2.7). **Pendente:** o texto ainda descreve a `main` até o #20
+(`60bc314`), com o exe do Windows (§2.3b) como exceção. O port Linux (#21–#31) e os PRs
+#32–#37 seguem sem revisão neste documento; contagens de testes (§1) e seções do desktop
+podem estar desatualizadas.
 
 ---
 
@@ -19,7 +23,7 @@ o mesmo comportamento e o mesmo visual:
 | Linguagem | Python 3.11+ | Kotlin 2.4 (JVM 17) |
 | Plataforma | Windows 10/11 | Android 8.0+ (minSdk 26, targetSdk 36, compileSdk 37) |
 | Código | `main.py`, `src/` | `android/` (módulos `:core` e `:app`) |
-| Interface | Ícone na bandeja (pystray) + assistente Tkinter + widget de letra (PySide6/Qt) | Compose: onboarding, tela principal, bloco nas Configurações rápidas |
+| Interface | Ícone na bandeja (pystray) + assistente Tkinter + widget de letra (PySide6/Qt) | Compose: onboarding, tela principal, blocos nas Configurações rápidas (sync e tema), widgets da tela inicial (tema e letra) |
 | Render | Pillow | `android.graphics.Canvas` |
 | Testes | 465 (pytest) | 552: 403 JUnit 5 no `:core`; 20 unitários e 129 instrumentados no `:app` |
 
@@ -27,9 +31,15 @@ o mesmo comportamento e o mesmo visual:
 é **portado** do desktop para o Android, não reimplementado. Os valores são conferidos contra
 números gerados pelo código Python.
 
-**Exceções (decisões do usuário):** ficam fora da regra de paridade "Compartilhar letra"
-(§2.5), que existe só no Android, e o widget de letra sincronizada (§2.6), que existe só no
-desktop (confirmado em 2026-09-28).
+**Exceções (decisões do usuário):** ficam fora da regra de paridade:
+
+| Funcionalidade | Onde | Decisão |
+|---|---|---|
+| "Compartilhar letra" (§2.5) | só Android | — |
+| Tema fixado, seção na tela principal, bloco do tema nas Configurações rápidas, cores do sistema (`WallpaperColors`) e cor na notificação do sync (§2.7) | só Android | 2026-12-27 |
+| Widget do tema na tela inicial (§2.7) | só Android | 2026-12-27 |
+| Widget de letra sincronizada | nas duas, cada uma com o seu: desktop em Qt (§2.6), Android na tela inicial (§2.7) | 2026-12-27; substitui a de 2026-09-28 ("só no desktop") |
+| Mascote | só desktop | — |
 
 ---
 
@@ -185,13 +195,15 @@ com `mesh` ou `art_glow` ligados.
 
 | Módulo | Conteúdo | Dependência de Android |
 |---|---|---|
-| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca) e layout do compartilhamento (`share/`) | Nenhuma (JVM pura, testável sem aparelho) |
-| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`) | Sim |
+| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, cores do sistema, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
+| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`) e widgets (`widget/`) | Sim |
 
 DI manual: um `AppContainer` por processo (`WallpaperApp.kt`) com uma instância de cada
 dependência longa: `SettingsRepository`, `SpotifyAuth`, `SpotifyApi`, `WallpaperComposer`,
 `WallpaperUpdater`, `SyncEngine`, `SyncController`, `LiveWallpaperFrames`, `UpdateController`,
-`LyricsPrefetch` e `LyricsShare`.
+`LyricsPrefetch`, `LyricsShare`, `AlbumArtStore` (um só, dividido entre o `WallpaperComposer`
+e o tema: o lock é por instância), `PinnedThemeRepository`, `ThemeWidgets`, `PlaybackSlot` e
+`LyricsWidgets` (§2.7).
 
 **Quem roda o `SyncEngine`** (nunca os dois ao mesmo tempo: `run()` usa um `Mutex`):
 
@@ -205,7 +217,9 @@ Componentes de apoio:
 - `SyncController`: o único ponto que liga e desliga o sync. Grava `syncEnabled` e escolhe
   entre o serviço e o listener.
 - `SyncResumeReceiver`: `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED` → `resumeIfEnabled()`.
-- `SyncTileService`: bloco nas Configurações rápidas.
+- `SyncTileService`: bloco do sync nas Configurações rápidas.
+- `ThemeTileService`: bloco do tema fixado nas Configurações rápidas (§2.7).
+- Os dois donos do engine também publicam a posição da reprodução no `PlaybackSlot` (§2.7).
 
 **`SyncEngine.pollOnce`** (`:core/sync/SyncEngine.kt`), equivalente ao Poller:
 
@@ -409,6 +423,96 @@ Com a música pausada, a posição congela e a letra fica parada na linha atual.
 - O LRCLIB fica fora do `ApiThrottle` do Spotify. Nenhuma chamada nova à API Web do Spotify.
 - O Poller, `base_cache_key` e o desenho do wallpaper não mudaram.
 
+### 2.7 Android: tema fixado e widgets
+
+Só no Android (fora da regra de paridade, decisão do usuário em 2026-12-27). Nada disso
+toca no `SyncEngine`, em `baseCacheKey`, em `frameContent` nem no `BASE_RENDER_VERSION`.
+
+**Tema fixado:** o visual de uma música, congelado. Só muda quando o usuário fixa outra
+música ou limpa; nunca com a música que toca.
+
+```
+faixa do wallpaper (shareTarget) ─► PinnedThemeRepository.pin
+   └─ PinnedThemeCapture: capa do AlbumArtStore ─(ausente ou danificada)─► CDN do Spotify
+        └─ WallpaperRenderer.themeColorsOf (mesmo ColorThief e fallback do wallpaper)
+             └─ PinnedThemeStore (files/pinned_theme) ─► theme: StateFlow<PinnedTheme?>
+                  ├─ LiveWallpaperService.onComputeColors  (cores do sistema)
+                  ├─ ThemeWidgets                         (widget do tema)
+                  ├─ SyncService / SyncNotifications      (cor da notificação)
+                  ├─ ThemeTileService                     (bloco)
+                  └─ LyricsWidgets                        (cor do widget de letra)
+```
+
+| Componente | Papel |
+|---|---|
+| `PinnedTheme` (`:core`) | Álbum, faixa, artista, URL da capa, dominante, acentos, `pinnedAtMs` e os bytes da capa oficial. `trackId` só guarda id do Spotify: a chave local `artista::título` vira `null`. `canPinTheme` exige álbum e URL da capa |
+| `PinnedThemeCapture` (`:core`) | Usa a capa do `AlbumArtStore`. Se ela sumiu ou não decodifica, baixa de novo do CDN (mesmo `ArtSource` do wallpaper) e guarda. Nunca usa a miniatura do MediaSession e nunca chama a API Web. As cores vêm do mesmo passe do wallpaper, reaproveitando as `AlbumColors` guardadas |
+| `PinnedThemeStore` (`:core`) | `theme.json` (versão 1) e `art.bin`. Cada arquivo é gravado ao lado e renomeado, a capa primeiro. O JSON leva o SHA-256 da capa: arquivo ausente, danificado, de outra versão ou com hash divergente = "sem tema" |
+| `PinnedThemeRepository` (`:app`) | Um por processo. Lê o disco uma vez no início; uma mudança por vez (`Mutex`); grava antes de publicar. Resultados: `Pinned`, `NotPinnable`, `Offline` (CDN falhou), `NotSaved`, `Failed` (erro inesperado: registra e relê o disco, nunca derruba o processo) |
+| `PinnedThemeSection` (`:app`) | Seção "Tema fixado" na tela principal: prévia (capa, faixa, artista, amostras de cor), "Usar esta música como tema" (só com `canPinTheme` da faixa do botão de compartilhar), "Limpar tema", fundo do widget, cor da notificação e o aviso das cores do sistema |
+| `ThemeTileService` (`:app`) | Bloco "Tema fixado". Ativo com tema; inativo se a faixa do wallpaper pode ser fixada; indisponível sem nada. O toque alterna: limpa o tema ou fixa a faixa do wallpaper, nunca troca um tema por outro. Com o celular bloqueado, pede o desbloqueio antes. Com o status ainda `Starting`, abre o app |
+
+A faixa que pode ser fixada é a do botão de compartilhar (`shareTarget`, §2.5): `Showing`
+ou `Idle` com `onScreen`.
+
+**Cores do sistema (Material You):** o `LiveWallpaperService` devolve o tema em
+`onComputeColors` (Android 8.1+) e chama `notifyColorsChanged` a cada fixar, trocar ou
+limpar. `systemColorsOf` (`:core`): primária = dominante; secundária e terciária = os
+primeiros acentos, na ordem da paleta, a pelo menos 48 de distância RGB das já escolhidas.
+Dicas de texto escuro (luminância ≥ 140) e tema escuro (< 100) só do Android 12 em diante
+(construtor público). Sem tema, vale o padrão do sistema. **Só com `smooth_transition`**: com
+`setBitmap` não há live wallpaper, e a seção mostra o aviso com o botão "Ligar transição
+suave".
+
+**Cor da notificação do sync (`notification_tint`):** `off` (padrão, notificação como antes),
+`color` (`setColor` com a dominante) ou `colorized` (`setColorized`, permitido para serviço em
+primeiro plano). Sem tema, sempre sem cor. O `SyncService` redesenha a mesma notificação
+quando muda o status, o tema ou a opção. O modo local não tem notificação: a seção avisa.
+
+**Widget do tema (`ThemeWidgets`, `widget_theme.xml`):** `RemoteViews` com a capa (no máximo
+300 px no lado maior, cantos arredondados nos pixels porque `RemoteViews` não recorta antes
+do Android 12), faixa e artista. Fundo `solid` (dominante) ou `gradient` (dominante → primeiro
+acento), pela chave `theme_widget_background`; cor do texto por `textColorFor`, como no
+wallpaper. Sem tema, mostra o convite para fixar. `updatePeriodMillis = 0`: redesenha só quando
+o tema ou a opção mudam, ou quando o launcher pede. Toque → `WidgetTapActivity` (invisível),
+que tenta nesta ordem a faixa no Spotify (`spotify:track:<id>`, só id base62), o Spotify e o
+app.
+
+**Widget de letra sincronizada (`LyricsWidgets`, `widget_lyrics.xml`):** a linha cantada e a
+próxima, da faixa do wallpaper (`SyncEngine.onScreen`), sobre a dominante do tema (sem tema,
+fundo neutro). Toque abre o app.
+
+```
+SyncService / SpotifyMediaListener ─► MediaSessionProbe (posição, velocidade, elapsedRealtime)
+     └─ PlaybackSlot.publish(dono, PlaybackTimeline) ─► AppContainer.playback
+LyricsWidgets.follow: tela ligada + widget na tela + sync ligado + acesso a notificações
+     ├─ sameTrack(onScreen, timeline)  (título + primeiro artista)
+     ├─ SyncedLyricsCache.load ─► LrclibClient.syncedLyrics ─► parseLrc
+     └─ lyricsWidgetFrame ─► currentLine ─► RemoteViews; agenda o próximo desenho
+```
+
+| Componente | Papel |
+|---|---|
+| `parseLrc`, `currentLine` (`:core`, `TimedLyrics.kt`) | Porte de `parse_lrc` e `current_line` do desktop. Vários carimbos por linha, tags sem tempo ignoradas, fração lida até o ms, linhas do mesmo instante na ordem do arquivo. Diferença: um carimbo grande demais para `Long` encerra os carimbos daquela linha em vez de falhar o arquivo |
+| `LrclibClient.syncedLyrics` (`:core`) | Como o widget do desktop: `/get` exato; se ele só tem texto, `/search` só entre os sincronizados (falha nesse `/search` = sem tempos); sem `/get`, o `/search` ranqueado. `null` = sem letra sincronizada. `lyrics()` e o compartilhar não mudam |
+| `PlaybackTimeline` (`:core`) | Porte do `TimelineSample`: posição no `elapsedRealtime`, extrapolada pela velocidade enquanto toca, parada em pausa, presa entre 0 e a duração. Leva a `trackKey` da sessão |
+| `PlaybackSlot` (`:core`) | Última timeline. Só os dois donos do engine escrevem (sem terceiro coletor do MediaSession). Cada dono só limpa a timeline que ele mesmo publicou |
+| `sameTrack` (`:core`, `TrackMatch.kt`) | A faixa do wallpaper (nomes da API Web) e a da sessão são a mesma se o título bate (depois de `cleanTitle` e `normalize`) e o artista é igual ou o primeiro artista bate. A sessão escreve colaborações de outro jeito ("A, B", "A & B", "A feat. B") |
+| `SyncedLyricsCache` (`:core`) | Uma busca por faixa, as 32 mais recentes em memória (achou ou não). Uma falha fica marcada só para aquela faixa, até outra faixa ou até a tela ligar de novo |
+| `lyricsWidgetFrame` (`:core`) | Estados `Empty`, `NoAccess`, `Loading`, `NoSyncedLyrics`, `Unavailable`, `Lines`. Tocando, o próximo desenho é no início da próxima linha (pela velocidade, mínimo 100 ms). Pausado, nada é agendado |
+
+Regras do widget de letra:
+
+- Sem timer fixo (`updatePeriodMillis = 0`). Tela desligada ou nenhum widget na tela inicial →
+  nada é buscado nem desenhado. Sync desligado → widget vazio, sem busca. Música pausada → a
+  linha fica e nada é agendado.
+- Busca só para a faixa cuja posição é conhecida (a que toca neste aparelho), com acesso a
+  notificações e "Reagir na hora" ligado. Sem isso, `NoAccess`. Reprodução em outro aparelho
+  não tem posição: `Empty`.
+- As buscas são do widget, fora do `SyncEngine` e do `ApiThrottle`. O `LrclibClient` é o
+  mesmo do compartilhar, mas os caches são separados: a mesma faixa pode ser pedida pelos dois.
+- A letra fica só em memória.
+
 ---
 
 ## 3. Esquema de dados
@@ -436,6 +540,7 @@ Com a música pausada, a posição congela e a letra fica parada na linha atual.
 | `files/sync_state/last_track.txt` | Última faixa desenhada (sobrevive à morte do processo) |
 | `files/sync_state/track_index.json` | Índice faixa → álbum (DataStore) |
 | `files/live_wallpaper/frame.bin` | Último quadro em pixels crus (sem PNG, por custo). Só o mais novo; o quadro da outra tela do dobrável fica só em memória |
+| `files/pinned_theme/theme.json`, `art.bin` | Tema fixado (§2.7): JSON versionado (`version` 1, álbum, faixa, URL, cores, `pinned_at_ms`, `art_sha256`) e a capa oficial. Gravação lado a lado + rename, capa primeiro. Fica fora de `Settings`: é estado do app, não configuração. Apagados ao limpar o tema |
 | `cacheDir/album_bases/` | Bases por álbum, LRU com teto de 150 MB |
 | `cacheDir/album_art/<id>.art`, `<id>.colors` | Capa original do álbum e suas cores (#19). LRU por mtime com teto de 60 MB, nunca apaga o que acabou de gravar. Trocar a capa de um álbum apaga as cores antigas |
 | `cacheDir/updates/` | APK de atualização baixado (só um: a pasta é esvaziada antes; `.part` até o SHA-256 conferir) |
@@ -495,8 +600,12 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `fallback_resolution`, `log_level` | `[1920,1080]`, `INFO` | desktop | — |
 | `lyrics_widget_enabled`, `lyrics_widget_locked`, `lyrics_widget_on_top` | false | desktop | — |
 | `lyrics_widget_geometry` | `null` (canto padrão) \| `{"monitor": str, "rect": [x, y, w, h]}` (inteiros, w e h > 0) | desktop | — |
+| `theme_widget_background` | `solid` \| `gradient` | Android | não (só o widget do tema; fora também de `frameContent`) |
+| `notification_tint` | `off` \| `color` \| `colorized` | Android | não (só a notificação do sync) |
 
 As chaves `lyrics_widget_*` são só do desktop. O Android as ignora (`ignoreUnknownKeys = true`).
+O widget de letra do Android não tem chave: existe quando o usuário o põe na tela inicial.
+`theme_widget_background` e `notification_tint` são só do Android; o desktop as ignora.
 
 ### 3.4 Chave do cache de bases
 
@@ -615,6 +724,14 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | Guardar a capa original e as cores por álbum, em disco (#19) | Mudar o estilo muda a chave da base e antes baixava a capa e rodava o ColorThief de novo. Desktop, capa sintética 640×640: 358 ms da dominante + 235 ms dos acentos poupados por troca de estilo, fora o download. **Android não medido no A71** |
 | Acentos só quando `mesh`/`glow` pedem | O estilo `solid` só usa a dominante; a paleta de acentos custa ~235 ms (desktop) e não é usada |
 | `BASE_RENDER_VERSION` e a chave de cache não mudam com o #19 | Os pixels da base são os mesmos: só muda de onde vêm a capa e as cores |
+| Tema fixado congelado (capa e cores), em arquivo próprio fora de `Settings` | É escolha do usuário e não deve mudar com a música. Guardar os bytes da capa mantém o widget e as cores sem rede, mesmo depois da eviction do `AlbumArtStore` |
+| SHA-256 da capa dentro do `theme.json` | Um crash entre os dois renames, ou um arquivo danificado, vira "sem tema" em vez de um tema com a capa errada |
+| Cores do tema pelo mesmo passe do wallpaper | Mesmas cores do ColorThief portado e das `AlbumColors` guardadas; nada de `androidx.palette` |
+| Cores do sistema só pelo live wallpaper | O sistema só pede `WallpaperColors` a um `WallpaperService`. Com `setBitmap` ele calcula as cores da imagem |
+| Bloco do tema alterna, nunca troca | Um toque que substitui o tema em silêncio é fácil de dar por engano; trocar fica para a tela principal, que mostra o tema novo |
+| Widget de letra fora do `SyncEngine`, posição pelo MediaSession dos donos existentes | O sync não pode gastar rede com letra. Um terceiro coletor do MediaSession duplicaria trabalho; o `PlaybackSlot` reaproveita o que o serviço ou o listener já recebem |
+| Desenho do widget de letra agendado pela próxima linha, sem tick | O launcher recebe uma atualização por linha, não por segundo. Pausado ou com a tela desligada, nada roda |
+| Faixa do widget por título + primeiro artista (`sameTrack`) | A sessão do Spotify e a API Web escrevem colaborações de forma diferente; comparar a `trackKey` inteira deixava o widget vazio nessas faixas |
 | "Compartilhar letra" também com a música pausada, pela faixa do wallpaper (#18) | Pausar vira `Idle`, mas o wallpaper continua mostrando a última faixa; a letra é a dessa faixa. Sync pausado, falha de desenho, deslogado e bloqueado ficam sem botão: o wallpaper não está sendo mantido |
 
 ---
@@ -644,6 +761,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #18 | Android: "Compartilhar letra" também com a música pausada (§2.5). Testado no A71 (debug) |
 | #19 | Desktop + Android: cache em disco da capa original e das cores por álbum (§3.1, §3.2). Desktop medido; Android testado à mão no A71 pelo usuário (troca de estilo sem esperar o download) e não medido |
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
+| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, cores do sistema via live wallpaper, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). Falta teste manual no A71 |
 
 ### 5.2 Limitações conhecidas
 
@@ -724,6 +842,22 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   próprio `init.tcl`/`tk.tcl` ao abrir uma raiz Tk ("couldn't read file ...: No error",
   `tcl_findLibrary`), e a raiz seguinte no mesmo processo abre. A fixture do teste tenta a raiz
   até 5 vezes, e o `windows.yml` roda o arquivo até 3 vezes em processos novos.
+- **Tema fixado e widgets (§2.7), nada testado à mão no A71:**
+  - não se sabe se a One UI usa as cores de `onComputeColors` na paleta do sistema, nem como
+    ela mostra `setColor`/`setColorized` na notificação do sync;
+  - não testado como o launcher da Samsung mostra os dois widgets (tamanhos, prévia, cantos,
+    gradiente) nem se ele aceita o bitmap da capa (~350 KB em 300×300) pelo `RemoteViews`;
+  - consumo de bateria do widget de letra não medido (um desenho por linha cantada, com a
+    tela ligada);
+  - os testes instrumentados novos de `MainContentTest` (seção do tema) só compilam: falta
+    rodar no aparelho;
+  - `sameTrack` cobre os formatos de colaboração dos testes; não conferido no aparelho como o
+    MediaSession do Spotify escreve o artista frente à API Web em faixas reais;
+  - o widget de letra só segue a reprodução neste aparelho, com "Reagir na hora" e acesso a
+    notificações. Depois de reiniciar o app com a música pausada, não há `onScreen` nem
+    timeline até a próxima faixa ou play;
+  - o compartilhar e o widget de letra têm caches separados: a mesma faixa pode gerar duas
+    buscas no LRCLIB.
 - **Lacunas de teste:** `SpotifyAuth` e `SyncController` sem testes (precisariam de
   Robolectric). Serviço, receiver e bloco só foram verificados manualmente no aparelho.
   `DesktopColorParityTest` precisa de capas reais fora do repositório, então a paridade de cor
@@ -735,7 +869,11 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    Abertos: #21 (fase 1: a suíte roda no Linux, caminhos XDG) e #22 (fase 2, etapa 8:
    `MprisWatcher`). Antes do merge do #21, a suíte precisa passar no Windows. O resto do
    Linux entra neste documento depois do merge.
-2. **Medir o cache da arte original no A71** (#19) e rodar no aparelho os 5 testes
+2. **Testar à mão no A71 o tema fixado e os widgets** (§2.7, §5.2): cores do sistema, notificação,
+   os dois widgets e o bloco; rodar os instrumentados novos de `MainContentTest`.
+3. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
+   compartilhar capa).
+4. **Medir o cache da arte original no A71** (#19) e rodar no aparelho os 5 testes
    instrumentados novos de `WallpaperComposerTest` (§5.2).
 
 Entregues em #18 e #19 (mergeados em 2026-09-30): "Compartilhar letra" com a música pausada (#18) e o cache
