@@ -34,7 +34,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The synced lyrics home screen widget (Android only): the line being sung
@@ -54,8 +56,18 @@ class LyricsWidgets(
 ) {
     private val refresh = MutableStateFlow(0)
 
-    /** A widget was added or the launcher asked again: draw now. */
-    fun requestRefresh() = refresh.update { it + 1 }
+    // The last refresh request follow() has handled (drawn, or found nothing to draw).
+    private val handled = MutableStateFlow(0)
+
+    /**
+     * A widget was added or the launcher asked again: draw now, and wait (at
+     * most [timeoutMs]) until follow() has handled it, so a receiver's goAsync
+     * keeps the process up until then. Does not wait for a lyrics lookup.
+     */
+    suspend fun refresh(timeoutMs: Long = REFRESH_TIMEOUT_MS) {
+        val request = refresh.updateAndGet { it + 1 }
+        withTimeoutOrNull(timeoutMs) { handled.first { it >= request } }
+    }
 
     private data class Inputs(
         val screenOn: Boolean,
@@ -64,25 +76,28 @@ class LyricsWidgets(
         val track: NowPlaying?,
         val timeline: PlaybackTimeline?,
         val theme: PinnedTheme?,
+        val request: Int,
     )
 
     /** Follows the inputs for as long as the process lives. Never returns. */
     suspend fun follow() {
         var screenWasOn = false
         val looks = combine(settings.map { it.syncEnabled to it.useMediaSession }.distinctUntilChanged(), theme) { s, t -> s to t }
-        combine(context.screenOnFlow(), looks, onScreen, playback, refresh) { screenOn, (sync, t), track, timeline, _ ->
-            Inputs(screenOn, sync.first, sync.second, track, timeline, t)
+        combine(context.screenOnFlow(), looks, onScreen, playback, refresh) { screenOn, (sync, t), track, timeline, request ->
+            Inputs(screenOn, sync.first, sync.second, track, timeline, t, request)
         }.collectLatest { inputs ->
             if (inputs.screenOn && !screenWasOn) cache.allowRetry()
             screenWasOn = inputs.screenOn
-            if (!inputs.screenOn) return@collectLatest
-            val ids = ids()
-            if (ids.isEmpty()) return@collectLatest // no widget: no lookup either
-            if (!inputs.syncEnabled) {
-                draw(ids, LyricsWidgetView.Empty, inputs.theme)
-                return@collectLatest
+            val ids = if (inputs.screenOn) ids() else IntArray(0)
+            when {
+                // Screen off, or no widget: nothing drawn, no lookup either.
+                ids.isEmpty() -> handled.value = inputs.request
+                !inputs.syncEnabled -> {
+                    draw(ids, LyricsWidgetView.Empty, inputs.theme)
+                    handled.value = inputs.request
+                }
+                else -> show(ids, inputs)
             }
-            show(ids, inputs)
         }
     }
 
@@ -96,11 +111,13 @@ class LyricsWidgets(
         var lyrics = key?.let(cache::state)
         if (access && key != null && same && lyrics == null) {
             draw(ids, LyricsWidgetView.Loading, inputs.theme)
+            handled.value = inputs.request
             lyrics = cache.load(key, LyricsQuery.of(track))
         }
         while (true) {
             val frame = lyricsWidgetFrame(access, same, inputs.timeline, lyrics ?: SyncedLyricsState.Loading, SystemClock.elapsedRealtime())
             draw(ids, frame.view, inputs.theme)
+            handled.value = inputs.request
             delay(frame.nextUpdateInMs ?: return)
         }
     }
@@ -160,5 +177,8 @@ class LyricsWidgets(
         const val TAG = "LyricsWidgets"
         const val NEUTRAL_BACKGROUND = 0xFF303030.toInt()
         const val REQUEST_OPEN_APP = 1
+
+        // Within a receiver's goAsync budget (about 10 s).
+        const val REFRESH_TIMEOUT_MS = 5_000L
     }
 }
