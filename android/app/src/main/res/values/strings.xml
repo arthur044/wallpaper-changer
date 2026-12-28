@@ -176,4 +176,6 @@
     <string name="theme_notification_color">Color</string>
     <string name="theme_notification_colorized">Colored</string>
     <string name="theme_notification_local_hint">In local mode there is no sync notification to tint.</string>
+    <string name="theme_tile_label">Pinned theme</string>
+    <string name="theme_tile_none">None</string>
 </resources>

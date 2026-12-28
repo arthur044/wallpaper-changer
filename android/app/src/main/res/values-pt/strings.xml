@@ -170,4 +170,6 @@
     <string name="theme_notification_color">Cor</string>
     <string name="theme_notification_colorized">Colorida</string>
     <string name="theme_notification_local_hint">No modo local não há notificação do sync para colorir.</string>
+    <string name="theme_tile_label">Tema fixado</string>
+    <string name="theme_tile_none">Nenhum</string>
 </resources>

@@ -68,6 +68,19 @@
             </intent-filter>
         </service>
 
+        <!-- Pin or clear the pinned theme. Exported for SystemUI; the permission
+             keeps every other app out. -->
+        <service
+            android:name=".theme.ThemeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_theme"
+            android:label="@string/theme_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- The smooth-transition wallpaper. Exported for the system's wallpaper
              picker; BIND_WALLPAPER keeps every other app out. -->
         <service
