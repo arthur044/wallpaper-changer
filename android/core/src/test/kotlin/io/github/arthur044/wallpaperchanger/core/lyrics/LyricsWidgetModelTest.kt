@@ -31,6 +31,20 @@ class LyricsWidgetModelTest {
     }
 
     @Test
+    fun `a next line stamped at or past the track's end is never scheduled`() {
+        // The position stops at the length: without this the delay would stay at the floor until the end.
+        val ending = playing(11_000).copy(durationMs = 11_500)
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("", "Three"), null), frame(ending))
+        assertEquals(null, frame(playing(11_000).copy(durationMs = 12_000)).nextUpdateInMs)
+        assertEquals(null, frame(playing(9_000).copy(durationMs = 9_000), nowMs = 5_000).nextUpdateInMs)
+    }
+
+    @Test
+    fun `a next line before the end is still scheduled when the length is known`() {
+        assertEquals(1_000L, frame(playing(11_000).copy(durationMs = 200_000)).nextUpdateInMs)
+    }
+
+    @Test
     fun `paused it keeps the line and schedules nothing`() {
         val paused = playing(6_000).copy(isPlaying = false, speed = 0f)
 

@@ -62,7 +62,11 @@ fun lyricsWidgetFrame(
     val index = currentLine(lines, position)
     val next = lines.getOrNull(if (index == null) 0 else index + 1)
     val view = LyricsWidgetView.Lines(index?.let { lines[it].text }, next?.text)
-    val due = next?.takeIf { timeline.isPlaying && timeline.speed > 0f }?.let {
+    // The position stops at the track's length: a next line stamped at or past
+    // it (a trailing empty line, or LRCLIB timing a longer cut) never comes.
+    val end = timeline.durationMs
+    val reachable = next?.takeUnless { end != null && (it.timeMs >= end || position >= end) }
+    val due = reachable?.takeIf { timeline.isPlaying && timeline.speed > 0f }?.let {
         val wait = ceil((it.timeMs - position) / timeline.speed.toDouble()).toLong()
         wait.coerceAtLeast(MIN_UPDATE_DELAY_MS)
     }
