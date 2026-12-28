@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview before Android 12: a bold line and a lighter next line on a card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="64dp"
+    android:viewportWidth="250"
+    android:viewportHeight="80">
+    <path android:fillColor="#FF303030" android:pathData="M16,0h218a16,16 0,0 1,16 16v48a16,16 0,0 1,-16 16h-218a16,16 0,0 1,-16 -16v-48a16,16 0,0 1,16 -16z" />
+    <path android:fillColor="#FFF5F5F5" android:pathData="M18,24h170v12h-170z" />
+    <path android:fillColor="#B3F5F5F5" android:pathData="M18,46h120v8h-120z" />
+</vector>

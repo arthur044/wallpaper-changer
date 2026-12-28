@@ -178,4 +178,12 @@
     <string name="theme_notification_local_hint">In local mode there is no sync notification to tint.</string>
     <string name="theme_tile_label">Pinned theme</string>
     <string name="theme_tile_none">None</string>
+    <string name="lyrics_widget_label">Live lyrics</string>
+    <string name="lyrics_widget_description">The line being sung in the song on the wallpaper, and the next one.</string>
+    <string name="lyrics_widget_empty">Nothing playing</string>
+    <string name="lyrics_widget_no_access">Turn on notification access in the app</string>
+    <string name="lyrics_widget_loading">Looking for lyrics…</string>
+    <string name="lyrics_widget_no_synced">No synced lyrics</string>
+    <string name="lyrics_widget_unavailable">Lyrics unavailable right now</string>
+    <string name="lyrics_widget_break">♪</string>
 </resources>

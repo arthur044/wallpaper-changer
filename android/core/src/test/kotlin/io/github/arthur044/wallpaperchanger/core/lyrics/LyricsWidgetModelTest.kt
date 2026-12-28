@@ -1,0 +1,128 @@
+package io.github.arthur044.wallpaperchanger.core.lyrics
+
+import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class LyricsWidgetModelTest {
+    private val key = "radiohead::airbag"
+    private val lines = listOf(TimedLine(5_000, "One"), TimedLine(10_000, ""), TimedLine(12_000, "Three"))
+    private val found = SyncedLyricsState.Found(lines)
+    private fun playing(positionMs: Long, speed: Float = 1f) = PlaybackTimeline(key, positionMs, updatedAtMs = 0, speed = speed, isPlaying = true)
+
+    private fun frame(timeline: PlaybackTimeline?, lyrics: SyncedLyricsState? = found, nowMs: Long = 0, access: Boolean = true, trackKey: String? = key) =
+        lyricsWidgetFrame(access, trackKey, timeline, lyrics, nowMs)
+
+    @Test
+    fun `before the first line it shows the first as next, due when it starts`() {
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines(null, "One"), 3_000), frame(playing(2_000)))
+    }
+
+    @Test
+    fun `mid-song it shows the current and next lines, due at the next one`() {
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("One", ""), 4_000), frame(playing(5_000), nowMs = 1_000))
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("", "Three"), 1_500), frame(playing(10_500)))
+    }
+
+    @Test
+    fun `after the last line nothing more is due`() {
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("Three", null), null), frame(playing(60_000)))
+    }
+
+    @Test
+    fun `paused it keeps the line and schedules nothing`() {
+        val paused = playing(6_000).copy(isPlaying = false, speed = 0f)
+
+        assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("One", ""), null), frame(paused, nowMs = 99_000))
+    }
+
+    @Test
+    fun `the delay follows the playback speed and has a floor`() {
+        assertEquals(2_000L, frame(playing(6_000, speed = 2f)).nextUpdateInMs)
+        assertEquals(MIN_UPDATE_DELAY_MS, frame(playing(9_990)).nextUpdateInMs)
+    }
+
+    @Test
+    fun `another track's position, no position or no track show nothing playing`() {
+        assertEquals(LyricsWidgetView.Empty, frame(playing(6_000).copy(trackKey = "rush::yyz")).view)
+        assertEquals(LyricsWidgetView.Empty, frame(null).view)
+        assertEquals(LyricsWidgetView.Empty, frame(playing(6_000), trackKey = null).view)
+    }
+
+    @Test
+    fun `no access, loading, none and failure each have their own state`() {
+        assertEquals(LyricsWidgetView.NoAccess, frame(playing(6_000), access = false).view)
+        assertEquals(LyricsWidgetView.Loading, frame(playing(6_000), lyrics = null).view)
+        assertEquals(LyricsWidgetView.Loading, frame(playing(6_000), lyrics = SyncedLyricsState.Loading).view)
+        assertEquals(LyricsWidgetView.NoSyncedLyrics, frame(playing(6_000), lyrics = SyncedLyricsState.None).view)
+        assertEquals(LyricsWidgetView.Unavailable, frame(playing(6_000), lyrics = SyncedLyricsState.Failed).view)
+    }
+
+    // --- cache ----------------------------------------------------------------
+
+    private val query = LyricsQuery("Radiohead", "Airbag", null, null)
+
+    @Test
+    fun `each track is looked up once, found or not`() = runTest {
+        var calls = 0
+        val cache = SyncedLyricsCache({ calls++; if (it.title == "Airbag") lines else null })
+
+        assertEquals(found, cache.load(key, query))
+        assertEquals(found, cache.load(key, query))
+        assertEquals(SyncedLyricsState.None, cache.load("rush::yyz", LyricsQuery("Rush", "YYZ", null, null)))
+        assertEquals(SyncedLyricsState.None, cache.load("rush::yyz", LyricsQuery("Rush", "YYZ", null, null)))
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a failure is not retried for the same track until another track or the screen comes back`() = runTest {
+        var calls = 0
+        var fail = true
+        val cache = SyncedLyricsCache({ calls++; if (fail) throw LyricsUnavailableException("offline") else lines })
+
+        assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
+        assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
+        assertEquals(1, calls)
+
+        cache.load("rush::yyz", query) // another track: its own try
+        assertEquals(2, calls)
+        fail = false
+        assertEquals(found, cache.load(key, query)) // back to the first: tried again
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `turning the screen on allows one more try`() = runTest {
+        var calls = 0
+        val cache = SyncedLyricsCache({ calls++; throw LyricsUnavailableException("offline") })
+        cache.load(key, query)
+
+        cache.allowRetry()
+        cache.load(key, query)
+
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `a track with nothing to ask about is none, with no lookup`() = runTest {
+        var calls = 0
+        val cache = SyncedLyricsCache({ calls++; lines })
+
+        assertEquals(SyncedLyricsState.None, cache.load(key, null))
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun `only the most recent tracks are kept`() = runTest {
+        var calls = 0
+        val cache = SyncedLyricsCache({ calls++; lines }, capacity = 2)
+        cache.load("a", query)
+        cache.load("b", query)
+        cache.load("c", query)
+
+        cache.load("a", query)
+
+        assertEquals(4, calls)
+    }
+}

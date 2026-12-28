@@ -172,4 +172,12 @@
     <string name="theme_notification_local_hint">No modo local não há notificação do sync para colorir.</string>
     <string name="theme_tile_label">Tema fixado</string>
     <string name="theme_tile_none">Nenhum</string>
+    <string name="lyrics_widget_label">Letra ao vivo</string>
+    <string name="lyrics_widget_description">A linha que está sendo cantada na música do wallpaper, e a próxima.</string>
+    <string name="lyrics_widget_empty">Nada tocando</string>
+    <string name="lyrics_widget_no_access">Ative o acesso a notificações no app</string>
+    <string name="lyrics_widget_loading">Procurando a letra…</string>
+    <string name="lyrics_widget_no_synced">Sem letra sincronizada</string>
+    <string name="lyrics_widget_unavailable">Letra indisponível agora</string>
+    <string name="lyrics_widget_break">♪</string>
 </resources>

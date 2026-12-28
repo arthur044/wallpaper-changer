@@ -23,7 +23,9 @@ import io.github.arthur044.wallpaperchanger.core.spotify.SpotifyApi
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeCapture
 import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
 import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
+import io.github.arthur044.wallpaperchanger.widget.LyricsWidgets
 import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
+import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
 import io.github.arthur044.wallpaperchanger.core.sync.SyncEngine
@@ -177,7 +179,23 @@ class AppContainer(app: Application) {
      * Lyrics for the share screen, in memory only. Only the main screen asks,
      * while it is visible (LyricsPrefetch.follow); the sync never does.
      */
-    val lyrics = LyricsPrefetch(LyricsSlot(LrclibClient(userAgent = "WallpaperChanger/${BuildConfig.VERSION_NAME} (Android)")))
+    private val lrclib = LrclibClient(userAgent = "WallpaperChanger/${BuildConfig.VERSION_NAME} (Android)")
+
+    val lyrics = LyricsPrefetch(LyricsSlot(lrclib))
+
+    /**
+     * The synced lyrics widget (Android only). It follows the track on the
+     * wallpaper and the session's position; its LRCLIB lookups are its own,
+     * once per track, never the SyncEngine's.
+     */
+    val lyricsWidgets = LyricsWidgets(
+        context = app,
+        onScreen = syncEngine.onScreen,
+        playback = playback,
+        settings = settings.settings,
+        theme = pinnedTheme.theme,
+        cache = SyncedLyricsCache(lrclib::syncedLyrics),
+    )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
     val lyricsShare = LyricsShare(
@@ -231,6 +249,15 @@ class AppContainer(app: Application) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "The theme widget stopped following the pinned theme", e)
+            }
+        }
+        appScope.launch {
+            try {
+                lyricsWidgets.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The lyrics widget stopped following the song", e)
             }
         }
     }
