@@ -4,11 +4,8 @@ Documentação técnica do estado atual. Descreve **como o sistema funciona hoje
 foi construído. Uso e instalação estão no [README](README.md) e no
 [README do Android](android/README.md).
 
-Última revisão: 2026-12-30 · base: `main` @ `a0a4640` + #46 (`feat/lyrics-bubble`)
-(balão de letra do Android, §2.7). **Pendente:** o texto ainda descreve a `main` até o #20
-(`60bc314`), com o exe do Windows (§2.3b), o Android do #38 (§2.7) e a CI do #39–#43 (§6)
-como exceções. O port Linux (#21–#31) e os PRs #32–#37 seguem sem revisão neste documento;
-contagens de testes (§1) e seções do desktop podem estar desatualizadas.
+Última revisão: 2026-12-30 · base: `main` @ `d08c7fe`. **Pendente:** o mascote do
+desktop (#36, já na `main`) ainda não é descrito neste documento.
 
 ---
 
@@ -21,11 +18,11 @@ o mesmo comportamento e o mesmo visual:
 | | Desktop | Android |
 |---|---|---|
 | Linguagem | Python 3.11+ | Kotlin 2.4 (JVM 17) |
-| Plataforma | Windows 10/11 | Android 8.0+ (minSdk 26, targetSdk 36, compileSdk 37) |
+| Plataforma | Windows 10/11; Linux só no Omarchy (Hyprland), §2.8 | Android 8.0+ (minSdk 26, targetSdk 36, compileSdk 37) |
 | Código | `main.py`, `src/` | `android/` (módulos `:core` e `:app`) |
-| Interface | Ícone na bandeja (pystray) + assistente Tkinter + widget de letra (PySide6/Qt) | Compose: onboarding, tela principal, blocos nas Configurações rápidas (sync e tema), widgets da tela inicial (tema e letra), balão de letra sobre outros apps |
+| Interface | Ícone na bandeja (pystray no Windows, `QSystemTrayIcon` no Linux) + assistente Tkinter + janela de configurações, widget de letra e prévia do compartilhar (PySide6/Qt) | Compose: onboarding, tela principal, blocos nas Configurações rápidas (sync e tema), widgets da tela inicial (tema e letra), balão de letra sobre outros apps |
 | Render | Pillow | `android.graphics.Canvas` |
-| Testes | 465 (pytest) | 552: 403 JUnit 5 no `:core`; 20 unitários e 129 instrumentados no `:app` |
+| Testes | 821 (pytest; no Linux, 819 passam e 2 são pulados: um mutex Win32 real e um ícone real do pystray) | 713: 519 JUnit 5 no `:core`; 27 unitários e 167 instrumentados (contagem de `@Test`) no `:app` |
 
 **Regra de paridade:** tudo o que é visual (cor de fundo, mesh, glow, blur, moldura, cartão)
 é **portado** do desktop para o Android, não reimplementado. Os valores são conferidos contra
@@ -50,7 +47,8 @@ números gerados pelo código Python.
 
 ```
 fonte local (grátis, instantânea)       API Web do Spotify (cara, sujeita a 429)
-  SMTC (Win) / MediaSession (Android)     currently-playing + album tracks
+  SMTC (Win) / MPRIS (Linux)              currently-playing + album tracks
+  MediaSession (Android)
               │                                        │
               └──────────► motor de sync ◄─────────────┘
                    (Poller / SyncEngine)
@@ -64,7 +62,7 @@ fonte local (grátis, instantânea)       API Web do Spotify (cara, sujeita a 42
 
 Invariantes nas duas plataformas:
 
-- **A arte é sempre a imagem oficial do Spotify.** A miniatura da sessão local (SMTC e
+- **A arte é sempre a imagem oficial do Spotify.** A miniatura da sessão local (SMTC, MPRIS e
   MediaSession) nunca é desenhada. Uma faixa sem álbum resolvido deixa o wallpaper como está.
 - A fonte local só diz **o que** toca (identidade: `artista::título`). A API Web só é chamada
   para resolver um álbum ainda desconhecido.
@@ -77,17 +75,26 @@ Invariantes nas duas plataformas:
 
 ### 2.2 Desktop: componentes e threads
 
+As peças que dependem do sistema são escolhidas uma vez, pela plataforma, em
+`os_integration/desktop.py`: `MediaWatcher` (fonte local), `next_output_path` e
+`set_wallpaper` (aplicação) e `tray_icon_factory` (ícone da bandeja). As duas versões de
+cada peça têm a mesma interface. O resto do Linux (resolução, tela bloqueada, instância
+única, autostart, widget) decide por `sys.platform` dentro do próprio módulo (§2.8).
+
 | Thread | Componente | Função |
 |---|---|---|
 | principal | `QtHost` (`lyrics_widget/qt_host.py`) | `QApplication` e o widget de letra (§2.6); bloqueia em `exec()` até Exit ou Restart |
-| `tray` (daemon) | `TrayApp` (`os_integration/tray.py`) | Menu da bandeja (enxuto, ver abaixo). O pystray processa as mensagens na thread que chama `run()`, então ele ganhou uma thread própria. Quando o loop termina, pede ao Qt para sair |
-| `smtc-watcher` | `SmtcWatcher` (`os_integration/smtc.py`) | Loop asyncio próprio (winsdk). Eventos SMTC (inclusive da timeline) mais uma consulta de segurança a cada 2 s. Um evento que chega com o loop já fechando é descartado (`notify_loop`). Expõe um snapshot e a última amostra de posição (`get_timeline`), cada um sob lock. Escolhe a sessão cujo id contém `spotify` **ou** `spotifast` (#16: o `spotifast.exe` é um cliente cujo id não contém "spotify") |
+| `tray` (daemon) | `TrayApp` (`os_integration/tray.py`) | Menu da bandeja (enxuto, ver abaixo). No Windows, o pystray processa as mensagens na thread que chama `run()`, então ele ganhou uma thread própria. No Linux, `run()` só espera o `stop()`: quem desenha o ícone é o Qt (§2.8). Quando o loop termina, pede ao Qt para sair |
+| `smtc-watcher` | `SmtcWatcher` (`os_integration/smtc.py`) | Loop asyncio próprio (winsdk). Eventos SMTC (inclusive da timeline) mais uma consulta de segurança a cada 2 s. Um evento que chega com o loop já fechando é descartado (`notify_loop`). Expõe um snapshot e a última amostra de posição (`get_timeline`), cada um sob lock. Escolhe a sessão cujo id contém `spotify` **ou** `spotifast` (#16: o `spotifast.exe` é um cliente cujo id não contém "spotify"). Só Windows |
+| `mpris-watcher` | `MprisWatcher` (`os_integration/mpris.py`) | Só Linux. Mesmo contrato do `SmtcWatcher` (snapshot, timeline, `wait_ready`), lendo o player MPRIS do Spotify no barramento de sessão (§2.8) |
 | `poller` | `Poller` (`spotify/poller.py`) | Loop principal de sync e render |
 | `lyrics` (daemon, uma por busca) | `QtHost._look_up` | Uma busca no LRCLIB, só com o widget ligado |
+| `share` (daemon, uma por ação) | `ShareDialog` | Desenha, grava ou copia a imagem de compartilhar capa (§2.9) |
+| `tray-clicks` (daemon) | `QtTrayIcon` | Só Linux. Roda os cliques do menu da bandeja, um de cada vez, fora da thread do Qt |
 
-O `QtHost` é criado **antes** do Poller: o Qt precisa definir o DPI awareness (per-monitor
-v2) antes do primeiro render, que chama `SetProcessDpiAwareness`. Se o loop do Qt termina
-sozinho, `main` derruba o ícone da bandeja e espera a thread `tray` por até 5 s.
+O `QtHost` é criado **antes** do Poller: no Windows, o Qt precisa definir o DPI awareness
+(per-monitor v2) antes do primeiro render, que chama `SetProcessDpiAwareness`. Se o loop do
+Qt termina sozinho, `main` derruba o ícone da bandeja e espera a thread `tray` por até 5 s.
 
 Comunicação entre threads: `AppState` (`utils/app_state.py`), que guarda o status sob lock e
 três `threading.Event`: `pause_event`, `force_sync_event` e `stop_event`. O Poller espera no
@@ -96,15 +103,16 @@ três `threading.Event`: `pause_event`, `force_sync_event` e `stop_event`. O Pol
 **Ciclo do Poller** (`_poll_once`):
 
 1. Pausado → espera `poll_interval_seconds` (4 s).
-2. Há snapshot SMTC → **caminho híbrido** (`_handle_smtc_snapshot`):
+2. Há snapshot da fonte local (SMTC ou MPRIS) → **caminho híbrido** (`_handle_smtc_snapshot`):
    - procura `artista::título` no `TrackAlbumStore` e nos álbuns não verificados;
    - não achou e está tocando → uma chamada à API, espaçada em pelo menos 5 s;
    - se a API ainda devolve outra faixa (ela atrasa em relação ao app), tenta de novo, até
      3 vezes. Depois disso usa o álbum mesmo assim, marcado como **não verificado** (fica só
      em memória);
    - desenha e em seguida busca a tracklist pendente.
-3. Sem SMTC e com a estação bloqueada → não chama a API.
-4. Sem SMTC → consulta a API a cada `fallback_poll_interval_seconds` (25 s). Esse caminho
+3. Sem snapshot e com a sessão bloqueada (`is_workstation_locked`, §2.8 no Linux) → não
+   chama a API.
+4. Sem snapshot → consulta a API a cada `fallback_poll_interval_seconds` (25 s). Esse caminho
    cobre celular e Connect.
 5. Ao fim de cada ciclo, `TrackAlbumStore.flush()` (grava só se algo mudou).
 
@@ -116,25 +124,36 @@ do arquivo da base.
 
 1. Tira um `dataclasses.replace(settings)`, uma cópia, porque a bandeja e a janela de
    configurações alteram as settings em outra thread.
-2. `compute_layout` usa a resolução do monitor primário, com DPI-aware. A arte ocupa
-   `art_size_pct` × altura, centralizada.
-3. `base_cache_key` → `album_bases/<key>.png`. Se existe, reutiliza e atualiza o mtime. Senão
-   obtém a arte, compõe a base, salva e poda o cache. A arte vem do `AlbumArtCache`
-   (`graphics/art_cache.py`, #19): a capa original e as cores do álbum ficam em
+2. `compute_layout` usa a resolução do monitor primário: `GetSystemMetrics` com DPI-aware no
+   Windows, `hyprctl monitors -j` no Linux (§2.8). Se a detecção falha, usa
+   `fallback_resolution` (um ERROR no log na primeira falha, DEBUG nas seguintes). A arte
+   ocupa `art_size_pct` × altura, centralizada.
+3. `base_cache_key` → `album_bases/<key>.png`. Se existe e abre, reutiliza e atualiza o
+   mtime. Senão obtém a arte, compõe a base, salva e poda o cache. Uma base que não abre
+   (arquivo danificado) é apagada e desenhada de novo, em vez de o render falhar a cada
+   faixa (#32). A base e a imagem final são gravadas ao lado (`.png.tmp`) e renomeadas
+   (`os.replace`); a poda apaga `.png.tmp` deixados por um crash. A arte vem do
+   `AlbumArtCache` (`graphics/art_cache.py`, #19), sob o `art_lock` dividido com o
+   compartilhar capa (§2.9): a capa original e as cores do álbum ficam em
    `cache/album_art`, então mudar o estilo (chave nova) não baixa a capa nem roda o
    ColorThief de novo (ver "Cache da arte original" abaixo).
-4. Copia a base e desenha título e artista por cima (com cartão de vidro opcional). A cor do
-   texto vem da média dos pixels atrás dele. Antes disso, `sample_widget_tint` tira a cor do
-   quarto inferior direito da base já em memória (2–4 ms a 1080p, sem segunda passada do
-   ColorThief). `render_for_now_playing` devolve essa cor, que vai para o `TintHolder` do
+4. Copia a base e desenha título e artista por cima (com cartão de vidro opcional). Fonte:
+   Segoe UI no Windows; no Linux, o arquivo que o `fc-match` devolve para `sans-serif` (e
+   `sans-serif:bold`), perguntado uma vez por peso (#31). Sem fonte, a fonte vetorial do
+   próprio Pillow no tamanho pedido. A cor do texto vem da média dos pixels atrás dele.
+   Antes disso, `sample_widget_tint` tira a cor do quarto inferior direito da base já em
+   memória (2–4 ms a 1080p, sem segunda passada do ColorThief). `render_for_now_playing` devolve essa cor, que vai para o `TintHolder` do
    widget. `base_cache_key` e o desenho não mudaram.
-5. Salva alternando entre `wallpaper_a.png` e `wallpaper_b.png`, para o Explorer nunca
-   segurar lock no arquivo sendo escrito.
-6. `set_wallpaper`: direto (`SystemParametersInfoW`) ou com fade (`IActiveDesktop`). O fade
-   cai para o modo direto se falhar.
-7. Se `sync_lock_screen` está ligado, chama `lockscreen.request_update`.
+5. `next_output_path`: no Windows, alterna entre `wallpaper_a.png` e `wallpaper_b.png`, para
+   o Explorer nunca segurar lock no arquivo sendo escrito. No Linux, um arquivo novo a cada
+   troca (§2.8).
+6. `set_wallpaper`: no Windows, direto (`SystemParametersInfoW`) ou com fade
+   (`IActiveDesktop`); o fade cai para o modo direto se falhar. No Linux, o link do Omarchy
+   e o IPC do shell (§2.8).
+7. Se `sync_lock_screen` está ligado, chama `lockscreen.request_update`. No Linux é no-op:
+   a tela de bloqueio do Omarchy já lê o mesmo link (§2.8).
 
-**Tela de bloqueio (desktop):** uma Scheduled Task `SpotifyWallpaperEngine_LockScreen` é
+**Tela de bloqueio (desktop, Windows):** uma Scheduled Task `SpotifyWallpaperEngine_LockScreen` é
 criada uma vez, com `/rl highest` (um prompt UAC). Cada atualização grava
 `lockscreen_pending.json` e roda `schtasks /run`. A task executa `main.py --apply-lockscreen`
 elevado e escreve em `HKLM\...\PersonalizationCSP`. Todo `schtasks` usa `CREATE_NO_WINDOW`.
@@ -157,8 +176,8 @@ exceção de paridade, porque o Android não tem bandeja.
 
 | Peça | Papel |
 |---|---|
-| Menu da bandeja (`TrayApp`) | Só `Settings...` (também o clique esquerdo no ícone, `default=True`), `Pause`/`Resume`, `Re-authenticate` (visível só com `AppStatus.ERROR`) e `Exit` (desabilitado durante uma atualização) |
-| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now), estilo do wallpaper, tela de bloqueio, widget de letra e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
+| Menu da bandeja (`TrayApp`) | `Settings...` (também o clique esquerdo no ícone, `default=True`), `Share cover...` (habilitado só com uma faixa no wallpaper, §2.9), `Pause`/`Resume`, o item do mascote (pendente, ver o topo), `Re-authenticate` (visível só com `AppStatus.ERROR`) e `Exit` (desabilitado durante uma atualização) |
+| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
 | `StyleActions` (`style_actions.py`) | Lógica de estilo (fundo, blur, glow, moldura, cartão de vidro, transição). Sem Qt: altera a mesma `Settings` que o render lê, grava e pede o redesenho. Só age se o valor mudou |
 | `AppCommands` (`commands.py`) | Dataclass congelada de callbacks que a bandeja entrega à janela (`TrayApp.commands()`); as ações lentas (UAC, git, assistente, parada do Poller) rodam em thread própria e voltam na hora |
 | `QtHost.open_settings()` | Abre a janela na thread do Qt, por sinal do `_Bridge` |
@@ -168,13 +187,18 @@ clone próprio do repositório, na `main`. O botão "Check for updates" da janel
 `git fetch` e decide (`decide`, pura): `UP_TO_DATE`, `UPDATE` (mudou `main.py`,
 `requirements.txt` ou `src/`), `DOCS_ONLY` (só fast-forward) ou `BLOCKED` (não está na
 `main`, há mudança local ou commit local). Um segundo clique aplica: `pip install` dos
-requisitos de `origin/main` **antes**, depois `merge --ff-only`, depois reinicia. Nada é
+requisitos de `origin/main` **antes** (com o Python do `.venv` do clone, `app_python`:
+`.venv\Scripts\python.exe` no Windows, `.venv/bin/python` no Linux; sem venv, o que roda o
+app), depois `merge --ff-only`, depois reinicia. Nada é
 aplicado sem clique; falhas aparecem no rótulo do item, não no status de erro do Spotify.
 Restart e Exit ficam desabilitados enquanto o pip ou o fast-forward rodam. A versão
 (`abc1234 (AAAA-MM-DD)`, de `git log -1`) aparece na janela e na dica do ícone.
 
-**Instância única (`os_integration/single_instance.py`):** mutex `Local\SpotifyWallpaperEngine`,
-adquirido depois do assistente. Uma segunda instância espera até 20 s (o Restart sobe a nova
+**Instância única (`os_integration/single_instance.py`):** no Windows, mutex
+`Local\SpotifyWallpaperEngine`; no Linux, `flock` em `$XDG_RUNTIME_DIR/SpotifyWallpaperEngine.lock`
+(sem `XDG_RUNTIME_DIR` absoluto, na pasta de estado). O kernel solta o `flock` quando o dono
+morre, como o Windows entrega um mutex abandonado; o arquivo é aberto com close-on-exec, então
+a instância nova do Restart não herda a trava da antiga. Adquirido depois do assistente. Uma segunda instância espera até 20 s (o Restart sobe a nova
 antes de a antiga sair) e, se o mutex continua ocupado, encerra. Se o mutex não puder ser
 criado ou esperado, o app roda sem trava em vez de nunca iniciar.
 
@@ -196,13 +220,13 @@ com `mesh` ou `art_glow` ligados.
 
 | Módulo | Conteúdo | Dependência de Android |
 |---|---|---|
-| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra e regras do balão de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
-| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`), widgets (`widget/`) e balão de letra (`bubble/`) | Sim |
+| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra e regras do balão de letra), layout do compartilhar letra e do compartilhar capa (`share/`, §2.9), tema fixado (`theme/`: modelo, arquivo, captura, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
+| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra e capa (`share/`, `ui/LyricsShareScreen.kt`, `ui/CoverShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`), widgets (`widget/`) e balão de letra (`bubble/`) | Sim |
 
 DI manual: um `AppContainer` por processo (`WallpaperApp.kt`) com uma instância de cada
 dependência longa: `SettingsRepository`, `SpotifyAuth`, `SpotifyApi`, `WallpaperComposer`,
 `WallpaperUpdater`, `SyncEngine`, `SyncController`, `LiveWallpaperFrames`, `UpdateController`,
-`LyricsPrefetch`, `LyricsShare`, `AlbumArtStore` (um só, dividido entre o `WallpaperComposer`
+`LyricsPrefetch`, `LyricsShare`, `CoverShare` (§2.9), `AlbumArtStore` (um só, dividido entre o `WallpaperComposer`
 e o tema: o lock é por instância), `PinnedThemeRepository`, `ThemeWidgets`, `PlaybackSlot`,
 `SyncedLyricsCache` (um só, dividido entre o widget de letra e o balão), `LyricsWidgets` e
 `LyricsBubbles` (§2.7).
@@ -352,7 +376,7 @@ botão ─► LyricsShareScreen ─► ShareScreenModel ─► LyricsPrefetch.wa
 | `ShareLayout`, `VerseSelection` (`:core`) | Geometria da imagem e escolha dos versos |
 | `WallpaperComposer.obtainBase` | Entrega a base do wallpaper **do cache** (normalmente sem download). Depois de mudar zoom ou estilo, desenha e guarda a base igual ao wallpaper |
 | `ShareRenderer` (`:app`) | Cartão de vidro exatamente sobre a arte desenhada (sem a moldura), miniatura recortada da base, cabeçalho, versos e o texto inferior do próprio wallpaper |
-| `ShareFiles` (`:app`) | No máximo um arquivo, JPEG q95. Apagado quando o próximo é gravado e quando o app abre. Nunca usa o cache de álbuns |
+| `ShareFiles` (`:app`) | No máximo um arquivo por tipo (letra `letra-`, capa `capa-`, §2.9), JPEG q95. Apagado quando o próximo do mesmo tipo é gravado e quando o app abre. Nunca usa o cache de álbuns |
 | `LyricsShareViewModel` / `ShareScreenModel` (`:app`) | Estado no escopo da activity: rotação, dobra e zoom mantêm letra, seleção e imagem. No modo paisagem, as partes ficam lado a lado |
 
 **Enquadramento da imagem:** recorte 9:16 centrado no bloco arte → texto
@@ -370,13 +394,14 @@ prévia ~370–540 ms com a letra já buscada (inclui um debounce de 250 ms).
 
 ### 2.6 Desktop: widget de letra sincronizada
 
-Só no desktop (fora da regra de paridade, confirmado em 2026-09-28). É uma janela sem borda
-e sem botão na barra de tarefas, com a letra da faixa tocando: a linha atual fica destacada
+Widget do desktop, no Windows e no Linux; o Android tem o seu (§2.7, decisão de 2026-12-27).
+É uma janela sem borda e sem botão na barra de tarefas, com a letra da faixa tocando: a linha atual fica destacada
 e a coluna rola até ela em 350 ms. Fica **desligado por padrão** e é ligado na janela de
 configurações (*Lyrics widget › Show*, §2.2).
 
 ```
-smtc-watcher ── get_snapshot() + get_timeline() ──┐
+smtc-watcher / mpris-watcher ── get_snapshot() + get_timeline() ──┐
+                                                  ┌───────────────┘
                                                   ▼   QTimer 100 ms (só com o widget ligado)
 Qt (principal): QtHost._tick ─► LyricsWidgetController.tick ─► View ─► LyricsWindow
                                     │ FetchRequest                        ▲ set_background
@@ -392,11 +417,12 @@ janela de configurações: Show / Lock / On top / Reset ─► QtHost (thread do
 | `LyricsWindow` | Fundo translúcido arredondado (alfa 200). A fonte cresce com a largura (13–34 px). Destravado, arrastar move a janela e arrastar a 8 px da borda redimensiona; a posição é gravada 600 ms depois de soltar |
 | `LyricsWidgetController` (`lyrics_widget/controller.py`) | Puro (sem Qt, sem rede). A cada tick recebe o snapshot e a timeline e devolve um `View` e, se preciso, um `FetchRequest`. Espera até 2 s pela duração da faixa antes de buscar (ela permite o `/get` exato). Falha de rede → tenta de novo a cada 30 s na mesma faixa. Resposta de outra faixa é descartada |
 | `SongClock` (`lyrics/song_clock.py`) | Posição atual a partir da última `TimelineSample`, extrapolada pelo `time.monotonic()` × `rate` enquanto toca e congelada com a música pausada. Cada amostra substitui a anterior. Um seek corrige na hora: o Spotify o avisa pelo SMTC na mesma hora (`timeline_properties_changed`), sem esperar a atualização periódica (verificado pelo usuário em 2026-09-29) |
-| `TimelineSample` (`os_integration/smtc.py`) | Posição do SMTC levada ao instante da leitura (`position + idade × rate`) e presa ao relógio monotônico. Um carimbo com mais de 12 h (DateTime não preenchido = ano 1601) ou do futuro não soma nada |
+| `TimelineSample` (`os_integration/smtc.py`) | Posição do SMTC levada ao instante da leitura (`position + idade × rate`) e presa ao relógio monotônico. Um carimbo com mais de 12 h (DateTime não preenchido = ano 1601) ou do futuro não soma nada. O MPRIS não tem carimbo (`stamp=None`): a posição é lida na hora (§2.8) |
 | `LyricsSlot` (`lyrics/slot.py`) | Port do `LyricsSlot` do Android. Uma resposta em memória, com "não encontrada" e "instrumental" incluídas, descartada na troca de faixa. Uma busca por vez; um pedido da mesma faixa espera a busca em andamento |
 | `LrclibClient` (`lyrics/lrclib.py`) | Port do cliente do Android (§2.5): `/get` com álbum e duração, senão `/search` com o mesmo ranking. Letra sincronizada (LRC `[mm:ss.xx]`) primeiro; sem ela, texto simples. **Diferente do Android:** se o `/get` acha só texto simples, roda também o `/search`, e uma versão sincronizada da mesma gravação (mesmo ranking, diferença ≤ 30 s) vence. Se nada sincronizado serve, ou se o `/search` falha na rede, fica o texto do `/get`. `/get` sincronizado ou instrumental encerra na hora, sem busca. Timeout de 10 s para conectar e 10 s para ler. Fora do `ApiThrottle` do Spotify |
 | `widget_background` (`lyrics_widget/colors.py`) | Cor do álbum (`TintHolder`, vinda do render, §2.2) escurecida em passos de 5% até o texto branco ter contraste de 4,5:1. Sem cor ainda: `(18, 18, 18)` |
-| `geometry.py`, `window_layer.py`, `fullscreen.py` | Posição padrão (canto inferior direito da área útil do monitor principal, 24 px das bordas, 420×190), restauração da posição salva, camada da janela (`SetWindowPos`) e detecção de tela cheia (`SHQueryUserNotificationState`) |
+| `geometry.py`, `window_layer.py`, `fullscreen.py` | Posição padrão (canto inferior direito da área útil do monitor principal, 24 px das bordas, 420×190), restauração da posição salva, camada da janela (`SetWindowPos`) e detecção de tela cheia (`SHQueryUserNotificationState`). Os dois últimos só no Windows |
+| `HyprlandWidgetWindow` (`lyrics_widget/hyprland_window.py`) | Só Linux, com Hyprland: posição, camada e tela cheia por regra de janela e `hyprctl` (§2.8) |
 
 **Estados (`Phase`):**
 
@@ -412,11 +438,11 @@ janela de configurações: Show / Lock / On top / Reset ─► QtHost (thread do
 
 Com a música pausada, a posição congela e a letra fica parada na linha atual.
 
-**Camada e travamento:**
+**Camada e travamento** (no Linux, ver §2.8):
 
-- Padrão: **atrás das janelas** (`WindowStaysOnBottomHint` + `SetWindowPos(HWND_BOTTOM)`).
+- Padrão (Windows): **atrás das janelas** (`WindowStaysOnBottomHint` + `SetWindowPos(HWND_BOTTOM)`).
   Some com Win+D, como os ícones da área de trabalho.
-- *Always on top*: acima de tudo (`HWND_TOPMOST`). Nesse modo, a janela se esconde enquanto
+- *Always on top* (Windows): acima de tudo (`HWND_TOPMOST`). Nesse modo, a janela se esconde enquanto
   um app em tela cheia, um jogo ou uma apresentação ocupa a tela (verificado uma vez por
   segundo).
 - *Lock position*: `WindowTransparentForInput`, os cliques passam pela janela.
@@ -564,23 +590,210 @@ Regras do balão:
   como o `lyrics_widget_geometry` do desktop. Lida ao aparecer; na tela, fica onde o dedo
   deixou.
 
+### 2.8 Desktop: Linux (Omarchy/Hyprland)
+
+O mesmo `main.py` roda no Linux (#21–#31). É o app em uso no Omarchy do usuário desde
+2026-12-21 (autostart, a partir da `main`). Só o **Omarchy** (Hyprland + o shell
+Quickshell do Omarchy) é suportado: o wallpaper, a tela bloqueada e a posição do widget
+dependem de comandos e caminhos dele (§5.2). A escolha das peças está em §2.2.
+
+| Peça | Windows | Linux |
+|---|---|---|
+| Fonte local | `SmtcWatcher` (winsdk) | `MprisWatcher` (`mpris.py`, D-Bus pelo `jeepney`) |
+| Wallpaper | `SystemParametersInfoW` / `IActiveDesktop` | `omarchy_wallpaper.py`: link do Omarchy + `omarchy-shell` |
+| Arquivo final | `wallpaper_{a,b}.png`, alternando | `wallpaper_<ns>.png`, um novo por troca |
+| Resolução | `GetSystemMetrics`, DPI-aware | `hyprland.py`: `hyprctl monitors -j` |
+| Tela bloqueada | Nome da área de trabalho de entrada | `omarchy-hyprland-session-locked` |
+| Tela de bloqueio | Scheduled Task elevada | No-op: segue o mesmo link |
+| Autostart | `HKCU\...\Run` | `~/.config/autostart/SpotifyWallpaperEngine.desktop` |
+| Instância única | Mutex `Local\` | `flock` (§2.2) |
+| Ícone da bandeja | pystray | `QtTrayIcon` (`qt_tray.py`) |
+| Posição do widget | Qt + `SetWindowPos` | Regra de janela por `hyprctl eval` (`hyprland_window.py`) |
+| Token | Credential Manager | Secret Service, pelo mesmo `keyring` |
+| Pastas | `%APPDATA%`, `%LOCALAPPDATA%` | XDG (§3.1) |
+
+**Fonte local (`MprisWatcher`):** thread `mpris-watcher` com uma conexão bloqueante do
+`jeepney` (Python puro, sem GLib), usada só por ela.
+
+- Aceita os players `org.mpris.MediaPlayer2.*` cujo nome contém `spotify` ou `spotifast`,
+  como o SMTC.
+- Lê `PlaybackStatus`, `Metadata`, `Position` e `Rate` de cada player. `xesam:artist` é uma
+  lista, juntada com ", ". Tempos MPRIS são microssegundos.
+- Acorda com `PropertiesChanged`, `Seeked` (só o cliente oficial manda) ou
+  `NameOwnerChanged`, e lê tudo pelo menos a cada 1 s; no máximo uma leitura a cada 0,25 s.
+- Com dois players do Spotify abertos, segue o que toca; entre vários tocando, ou nenhum, o
+  que mudou por último (`PlayerPicker`).
+- Uma leitura que falha mantém o último snapshot; falhando por mais de 5 s, o snapshot é
+  descartado. Sem barramento de sessão, o watcher loga e o app fica só com a API Web.
+- Timeline (`next_timeline`): a amostra só é trocada quando muda faixa, estado, velocidade
+  ou duração, quando a leitura está à frente da extrapolação ou quando a diferença passa de
+  1,5 s (seek). O `Position` do spotifast anda em degraus de ~1,17 s (medido em 2026-10-01,
+  comentário do código), e um degrau atrás não é seek.
+
+**Wallpaper (`omarchy_wallpaper.set_wallpaper`):**
+
+1. Exige a pasta do link (`~/.local/state/omarchy/current/`, montada a partir de `$HOME`,
+   como o Omarchy faz) e o arquivo. Faltando um dos dois, levanta `OSError` e o render falha.
+2. Troca o link `~/.local/state/omarchy/current/background` por um link novo renomeado por
+   cima (`os.replace`): nunca há um momento sem fundo.
+3. Avisa o shell: `omarchy-shell background setInstant <arquivo>`, ou `set` com
+   `smooth_transition` (a animação do próprio shell). Timeout de 5 s. Se o shell não
+   responde ou recusa, só loga: o link já vale para a tela de bloqueio e para o próximo
+   início do shell.
+4. Apaga os `wallpaper_*.png` antigos da pasta, menos o atual, o que o link aponta (mesmo
+   que outro programa o tenha posto) e os trocados há menos de 2 s, que o shell ainda pode
+   estar mostrando no fade.
+
+Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o
+link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache`.
+Um nome novo por troca porque o shell mostra o fundo numa `Image` do QML com cache por
+caminho: com a/b, voltava a capa de duas faixas atrás (medido em 2026-10-01).
+
+**Resolução (`hyprland.py`):** o Hyprland não tem monitor primário. Vale o habilitado de
+menor `id`, sem contar os espelhados: o tamanho do canvas entra na chave da base, então não
+pode seguir o foco. Tamanho em pixels físicos (sem dividir pela escala), com largura e
+altura trocadas nos `transform` 1, 3, 5 e 7 (monitor girado).
+
+**Tela bloqueada (`session_lock.is_omarchy_session_locked`):** roda
+`omarchy-hyprland-session-locked` (timeout de 2 s). Saída 0 = bloqueada; 1 = desbloqueada;
+2 = não sabe (por exemplo, sem `HYPRLAND_INSTANCE_SIGNATURE`). Qualquer coisa diferente de
+0, inclusive falha ao rodar, conta como **desbloqueada**, com um aviso no log uma vez até a
+checagem voltar a funcionar (§5.2). O Poller só consulta isso sem snapshot da fonte local
+(§2.2).
+
+**Tela de bloqueio:** `lockscreen.follows_the_wallpaper()` é verdadeiro fora do Windows. Toda
+função do módulo vira no-op (instalar, conferir e desinstalar devolvem sucesso; nunca há
+task). O assistente não mostra a opção, e a janela de configurações mostra só um aviso.
+
+**Autostart (`autostart.py`):** `--install-autostart` (ou o assistente, "Iniciar com a
+sessão") grava `$XDG_CONFIG_HOME/autostart/SpotifyWallpaperEngine.desktop` (ao lado e
+renomeado). `Exec` = o Python do clone (`.venv/bin/python`, ou o que roda o app) + `main.py`,
+com aspas e escapes do Desktop Entry. O uwsm do Omarchy roda essas entradas como units do
+systemd. Um caminho com `%`, `$`, `'`, `"`, `` ` `` ou `\` é recusado com erro: o gerador do systemd não consegue
+rodá-lo (verificado em 2026-10-01).
+
+**Bandeja (`QtTrayIcon`):** a barra do Omarchy mostra StatusNotifierItems, que o
+`QSystemTrayIcon` registra e os backends do pystray não (medido em 2026-10-01). O
+`QtTrayIcon` toma o lugar do `pystray.Icon` no `TrayApp`, com a parte da interface que ele
+usa (`icon`, `visible`, `update_menu`, `run`, `stop`). O menu continua sendo o mesmo
+`pystray.Menu`, relido a cada abertura; o pystray só o descreve, com `PYSTRAY_BACKEND=dummy`
+forçado. Clique esquerdo roda o item padrão (Settings...). Submenus não são desenhados (o
+menu atual não tem). Sem host de StatusNotifierItem, loga um aviso e não há ícone.
+
+**Widget de letra no Hyprland (`HyprlandWidgetWindow`):** usado com `HYPRLAND_INSTANCE_SIGNATURE`
+definido e o Qt em Wayland. Com XWayland (`QT_QPA_PLATFORM=xcb`) ou offscreen, a posição não
+é gerenciada (só um log).
+
+- Um cliente não se posiciona no Hyprland. Antes de cada exibição, o widget cria por
+  `hyprctl eval` (Lua) uma regra de janela para o seu título: flutuante, fixada em todos os
+  workspaces, sem roubar o foco, sem borda, sem sombra, sem animação, no monitor, tamanho e
+  posição do momento. A regra suprime tela cheia e maximizar. Com o plugin hyprbars
+  carregado, desliga a barra de título dele. A regra é refeita a cada exibição porque um
+  reload do Hyprland (uma troca de tema faz um) a descarta, e é desligada ao sair.
+- Mover e redimensionar pelo app (Reset position) é um dispatch em coordenadas globais.
+- O usuário move o widget pelo Hyprland (arrastar, atalho). Uma vez por segundo, o app lê
+  `clients` pelo socket do Hyprland (~0,2 ms, timeout de 0,25 s, segundo o código); uma
+  posição nova que ficou parada por 1 s é gravada como no Windows (`lyrics_widget_geometry`).
+- Sempre por cima: no Hyprland uma janela flutuante fica acima das lado a lado, então não
+  existe "atrás das janelas". A janela de configurações troca "Always on top" por um aviso.
+- Uma vez por segundo, `activewindow`: se a janela com foco está em tela cheia (valor 2 na
+  máscara `fullscreen`; maximizada não conta), o widget se esconde.
+- Falhas do `hyprctl` são logadas uma vez até voltar a funcionar; a janela aparece, só não
+  onde deveria.
+
+**Outros pontos do Linux:**
+
+- O assistente é o mesmo (Tkinter; sem `tkinter`, o assistente de console). O token vai para
+  o Secret Service pelo `keyring`.
+- Restart e o updater funcionam como no Windows (§2.2); o updater usa `.venv/bin/python`.
+- `NO_WINDOW` (`no_window.py`) vale `CREATE_NO_WINDOW` no Windows e 0 fora dele.
+- Não existe exe do Linux: o app roda de um clone com venv.
+
+### 2.9 Compartilhar capa (desktop e Android)
+
+Nas duas plataformas (#37), dentro da regra de paridade. A faixa do wallpaper vira uma
+imagem para postar, `story` (1080×1920) ou `square` (1080×1080), com a capa, a faixa e o
+artista.
+
+| | Desktop | Android |
+|---|---|---|
+| Onde abre | `Share cover...` na bandeja e na janela de configurações | Botão "Compartilhar capa" na tela principal |
+| Quando | `Poller.on_screen()` tem faixa (tocando ou pausada) | A faixa do `shareTarget` (§2.5) tem álbum e URL da capa |
+| Tela | `ShareDialog` (Qt): formato, estilo, controles do estilo próprio, prévia | `CoverShareScreen` (Compose): o mesmo, num ViewModel no escopo da activity |
+| Desenho | `render_share_card` (`graphics/share_card.py`), thread `share` | `CoverShare.draw` → `WallpaperComposer.drawUncached` |
+| Layout | `share_layout` | `coverShareLayout` (`:core`), port do desktop, conferido contra os números do Python (`CoverShareLayoutTest`) |
+| Saída | "Save to Pictures": `capa-<data>-<hora>.png` na pasta Imagens; "Copy": área de transferência | Um JPEG q95 `capa-<ms>.jpg` em `cache/share` → share sheet |
+
+**Layout:** arte de 80% (story) ou 60% (square) da largura, centralizada na horizontal; arte
+mais texto centralizados na vertical. O texto é dimensionado como num canvas de 1920 de
+altura nos dois formatos (`SHARE_TYPE_HEIGHT`), então o quadrado mostra o mesmo tamanho de
+letra do story.
+
+**Estilo (`share_style`):** `wallpaper` desenha com as chaves do wallpaper; `custom`, com as
+chaves `share_*` (§3.3). O desktop sempre desenha de uma cópia das settings.
+
+**Regras:**
+
+- A arte é a oficial do Spotify: do cache da arte original (§3.2) ou do CDN. Nunca a miniatura
+  local, e nenhuma chamada à API Web.
+- Nada é lido nem gravado no cache de bases: um estilo próprio não pode tirar a base do
+  wallpaper. `BASE_RENDER_VERSION` e as chaves de cache não mudaram.
+- Desktop: o desenho usa o mesmo lock do render do wallpaper (`art_lock`), porque o
+  `AlbumArtCache` não é seguro em duas threads. A prévia redesenha 150 ms depois da última
+  mudança e, aberta, confere a faixa do wallpaper a cada 1 s.
+- Desktop, gravar: na pasta Imagens (Known Folder no Windows, `xdg-user-dir PICTURES` no
+  Linux, senão `~/Pictures`). Gravado ao lado e ligado por hard link a um nome livre, então
+  nunca sobrescreve; sem hard link, cópia exclusiva.
+- Desktop, copiar: pela área de transferência do Qt. Com o Qt fora do Wayland numa sessão
+  Wayland com `wl-copy`, pelo `wl-copy --type image/png`.
+- `Poller.on_screen` só muda quando o render realmente desenha (faixa com álbum e capa): uma
+  faixa pulada por falta de arte não muda o que o compartilhar mostra.
+- Android: o arquivo de capa e o de letra têm prefixos próprios (`capa-`, `letra-`); gravar
+  um apaga só o anterior do mesmo tipo. A prévia redesenha 150 ms depois da última mudança.
+
 ---
 
 ## 3. Esquema de dados
 
 ### 3.1 Desktop: arquivos locais
 
+Pastas (`config/paths.py`): no Windows, `%APPDATA%` (configuração) e `%LOCALAPPDATA%`
+(dados, cache, logs). No Linux, as pastas XDG, cada uma com `SpotifyWallpaperEngine/`:
+`$XDG_CONFIG_HOME` (`~/.config`), `$XDG_DATA_HOME` (`~/.local/share`), `$XDG_CACHE_HOME`
+(`~/.cache`) e `$XDG_STATE_HOME` (`~/.local/state`). Um valor relativo é ignorado, como manda
+a especificação.
+
+**Windows:**
+
 | Caminho | Conteúdo | Escrita |
 |---|---|---|
 | `%APPDATA%\SpotifyWallpaperEngine\config.json` | `Settings` (dataclass → JSON) | Criado com os padrões. Bandeja, assistente, janela de configurações e widget de letra (thread do Qt) regravam; `save_settings` grava um de cada vez (`_SAVE_LOCK`) |
 | `%LOCALAPPDATA%\...\track_index.json` | Índice faixa → álbum | Atômica (`.tmp` + `os.replace`), só quando muda |
-| `%LOCALAPPDATA%\...\cache\album_bases\<key>.png` | Base por álbum (sem texto) | Uma vez por chave, PNG `compress_level=1` |
+| `%LOCALAPPDATA%\...\cache\album_bases\<key>.png` | Base por álbum (sem texto) | Uma vez por chave, PNG `compress_level=1`, gravada ao lado (`.png.tmp`) e renomeada |
 | `%LOCALAPPDATA%\...\cache\album_art\<id>.art`, `<id>.colors.json` | Capa original do álbum e suas cores (`{"version": 1, "dominant": [r,g,b], "accents": [[r,g,b],...]}`) (#19) | A capa, na primeira vez que o álbum é desenhado; as cores, quando calculadas. Teto de 60 MB, LRU por mtime, nunca apaga o álbum recém-gravado |
 | `%LOCALAPPDATA%\...\cache\wallpaper_{a,b}.png` | Imagem final aplicada | Alternando, a cada faixa |
+| `%LOCALAPPDATA%\...\logs\app.log` | Log | Contínua |
 | `%LOCALAPPDATA%\...\lockscreen_pending.json` | `{"path": ...}` para a task elevada | A cada render com `sync_lock_screen` |
 | Windows Credential Manager (`SpotifyWallpaperEngine` / `default`) | Token OAuth do spotipy (JSON) | `KeyringCacheHandler` |
 | `HKCU\...\Run\SpotifyWallpaperEngine` | Autostart (`pythonw main.py`) | `--install-autostart` ou assistente |
 | `HKCU\Control Panel\Desktop` | `WallpaperStyle=10`, `TileWallpaper=0` | A cada troca |
+
+**Linux** (os mesmos arquivos de dados, nas pastas XDG):
+
+| Caminho | Conteúdo | Escrita |
+|---|---|---|
+| `~/.config/SpotifyWallpaperEngine/config.json` | `Settings` | Como no Windows |
+| `~/.local/share/SpotifyWallpaperEngine/track_index.json` | Índice faixa → álbum | Como no Windows |
+| `~/.cache/SpotifyWallpaperEngine/album_bases/`, `album_art/` | Bases e capas originais | Como no Windows |
+| `~/.local/state/SpotifyWallpaperEngine/wallpaper/wallpaper_<ns>.png` | Imagem final aplicada | Um arquivo novo por troca; os antigos são apagados (§2.8) |
+| `~/.local/state/SpotifyWallpaperEngine/logs/app.log` | Log | Contínua |
+| `~/.local/state/omarchy/current/background` | Link do Omarchy para o fundo (do Omarchy, não do app; sempre a partir de `$HOME`) | Trocado a cada render (§2.8) |
+| `$XDG_RUNTIME_DIR/SpotifyWallpaperEngine.lock` | Trava de instância única (`flock`) | Na partida |
+| `~/.config/autostart/SpotifyWallpaperEngine.desktop` | Autostart XDG | `--install-autostart` ou assistente |
+| Secret Service (`SpotifyWallpaperEngine` / `default`) | Token OAuth do spotipy (JSON) | `KeyringCacheHandler` |
+
+Nas duas plataformas, a imagem de compartilhar capa vai para a pasta Imagens do usuário, só
+quando ele pede (§2.9).
 
 ### 3.2 Android: arquivos locais
 
@@ -595,7 +808,7 @@ Regras do balão:
 | `cacheDir/album_bases/` | Bases por álbum, LRU com teto de 150 MB |
 | `cacheDir/album_art/<id>.art`, `<id>.colors` | Capa original do álbum e suas cores (#19). LRU por mtime com teto de 60 MB, nunca apaga o que acabou de gravar. Trocar a capa de um álbum apaga as cores antigas |
 | `cacheDir/updates/` | APK de atualização baixado (só um: a pasta é esvaziada antes; `.part` até o SHA-256 conferir) |
-| `cacheDir/share/letra-<ms>.jpg` | Imagem de compartilhar letra (só uma; nome novo a cada vez). Única pasta servida pelo `FileProvider` (`${applicationId}.share`, `res/xml/share_paths.xml`, não exportado, leitura concedida só ao app escolhido) |
+| `cacheDir/share/letra-<ms>.jpg`, `capa-<ms>.jpg` | Imagens de compartilhar letra e capa (uma de cada; nome novo a cada vez). Única pasta servida pelo `FileProvider` (`${applicationId}.share`, `res/xml/share_paths.xml`, não exportado, leitura concedida só ao app escolhido) |
 
 Backup automático do Android desligado (`allowBackup=false`). Letras nunca vão para o disco.
 
@@ -634,7 +847,7 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `client_id` | `""` | ambas | — |
 | `redirect_uri`, `scope` | loopback `127.0.0.1:8888` | desktop | — |
 | `poll_interval_seconds` | 4.0 | desktop (tick local) | — |
-| `use_smtc` / `use_media_session` | true / false | desktop / Android | — |
+| `use_smtc` / `use_media_session` | true / false | desktop (SMTC no Windows, MPRIS no Linux) / Android | — |
 | `fallback_poll_interval_seconds` | 25.0 (Android: 10–300) | ambas | — |
 | `art_size_pct` | 0.68 | ambas | sim |
 | `corner_radius`, `shadow_blur_radius` | 16, 24 | ambas | sim |
@@ -644,8 +857,8 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `art_frame` | `none` \| `single` \| `double` (legado `true` → `double`) | ambas | sim |
 | `blur_strength` | 26 (0–100) | ambas | sim, só com `blur` |
 | `text_card` | `none` \| `glass` | ambas | não (desenhado por faixa) |
-| `smooth_transition` | false | ambas (mecanismos diferentes) | não |
-| `sync_lock_screen` | false | ambas | não |
+| `smooth_transition` | false | ambas (mecanismos diferentes; no Linux, a animação do `omarchy-shell`) | não |
+| `sync_lock_screen` | false | ambas (no Linux, sem efeito: §2.8) | não |
 | `art_offset_y_pct` | 0.0 | Android | sim |
 | `paused`, `sync_enabled`, `onboarding_done`, `local_only` | false | Android | não |
 | `fallback_resolution`, `log_level` | `[1920,1080]`, `INFO` | desktop | — |
@@ -656,6 +869,10 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `lyrics_bubble` | false | Android | não (balão de letra, §2.7) |
 | `lyrics_bubble_size` | `small` \| `medium` \| `large` (padrão `medium`) | Android | não |
 | `lyrics_bubble_side`, `lyrics_bubble_y` | `right`, 0.3 (fração 0–1 da altura livre, gravada com 3 casas) | Android | não (posição do balão, gravada ao soltar) |
+| `share_format` | `story` \| `square` | ambas | não (compartilhar capa, §2.9; guarda a última escolha) |
+| `share_style` | `wallpaper` \| `custom` | ambas | não |
+| `share_background_style`, `share_art_frame`, `share_art_glow`, `share_text_card` | `blur`, `none`, true, `none` | ambas | não (só com `share_style=custom`; mesmos valores das chaves do wallpaper) |
+| `share_blur_strength`, `share_corner_radius` | 40 (0–100), 24 (0–120, px da imagem de 1080 de largura) | ambas | não |
 
 As chaves `lyrics_widget_*` são só do desktop. O Android as ignora (`ignoreUnknownKeys = true`).
 O widget de letra do Android não tem chave: existe quando o usuário o põe na tela inicial.
@@ -680,6 +897,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 - Um id que não seja base62 é trocado por `h` + hash, para não formar caminho.
 - Eviction: LRU por mtime até 150 MB, sem nunca apagar a base em uso. No desktop, arquivos no
   formato antigo `<album_id>.png` são apagados.
+- A gravação atômica (#32) e a fonte do texto no Linux (#31) não mudaram os pixels da base:
+  o texto é desenhado por faixa, fora dela.
 
 ### 3.5 Índice faixa → álbum
 
@@ -701,7 +920,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | `LyricsQuery` / `Lyrics` (desktop) | Os mesmos campos → `SyncedLyrics(TimedLine(time_ms, text)...)`, `TextLyrics(linhas)`, `Instrumental` ou `NotFound`. Falha de rede = `LyricsUnavailableError` |
 | `TimelineSample` (desktop) | `track_key`, `position_ms`, `observed_at` (monotônico), `duration_ms`, `is_playing`, `rate`, `stamp` (último update do SMTC em epoch, ou `None`) |
 | `View` (widget) | `phase`, `lines`, `current` (índice da linha atual, `SYNCED`), `progress` (0..1, `TEXT`) |
-| `SmtcNowPlaying` / `LocalTrack` | `title`, `artist`, (`album_*`), `is_playing` |
+| `SmtcNowPlaying` / `LocalTrack` | `title`, `artist`, (`album_*`), `is_playing`. O `MprisWatcher` devolve o mesmo `SmtcNowPlaying` e o mesmo `TimelineSample` |
 | `AppStatus` (desktop) | `IDLE`, `RUNNING`, `PAUSED`, `ERROR` |
 
 ---
@@ -801,6 +1020,29 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | CI Android: job `changes` em vez de `paths-ignore`, e um job final `debug` | A proteção da `main` exige o check `debug`; um workflow que não roda não informa nada e trava o merge. Assim uma branch só de desktop/docs pula o build e o `debug` passa |
 | CI desktop: `uv` no lugar do `pip`; smoke test por polling do log | O `uv` instala os mesmos requisitos mais rápido e guarda o cache de wheels entre execuções. O app termina de subir quando abre o login do Spotify; esperar 25 s fixos era desperdício |
 | CI desktop também no Linux | O app roda no Linux desde #21–#31, mas só o Windows rodava a suíte: uma quebra só do Linux chegava à `main` sem aviso |
+| Linux só no Omarchy (Hyprland), não "Linux em geral" | É o sistema do usuário. Wallpaper, tela bloqueada e posição do widget usam comandos e caminhos do Omarchy e do Hyprland, sem camada genérica (§5.2) |
+| Peças do sistema escolhidas uma vez em `desktop.py`, com a mesma interface | O `main.py` e o Poller não mudam por plataforma. O Windows continua com exatamente o que tinha |
+| MPRIS pelo `jeepney`, não `dbus-python` nem GLib | Python puro, sem dependência de sistema. O `keyring` já o traz para o Secret Service |
+| MPRIS lido a cada 1 s, não 2 s como o SMTC | O spotifast não manda `Seeked`; um seek nele só aparece lendo `Position` |
+| Wallpaper pelo link do Omarchy + `omarchy-shell background` | O link é o que a tela de bloqueio e um shell reiniciado leem; o shell em execução só relê quando avisado pelo IPC. Assim o app troca o fundo pelo mesmo caminho que o Omarchy usa |
+| Um arquivo novo por troca no Linux, em vez de a/b | O shell guarda a imagem por caminho (`Image` do QML com cache); com a/b, voltava a capa de duas faixas atrás |
+| Wallpaper do Linux na pasta de estado, não no cache | O link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache` |
+| Manter por 2 s o wallpaper trocado | Com a transição suave, o shell faz um fade de 420 ms e, em trocas rápidas, ainda lê do disco o fundo de antes da primeira |
+| Monitor de menor `id` como "primário" no Hyprland, em pixels físicos | O Hyprland não tem primário. O tamanho entra na chave da base, então não pode seguir o foco. O shell desenha o fundo na resolução cheia do monitor |
+| Falha da checagem de bloqueio conta como desbloqueada | Igual aos chamadores do próprio Omarchy. Um "desbloqueado" errado custa uma chamada à API; um "bloqueado" errado, um wallpaper que nunca muda. Enfraquece o invariante de tela bloqueada (§5.2) |
+| Tela de bloqueio do Linux sem opção própria | A tela de bloqueio do Omarchy lê o mesmo link do fundo. Todo o módulo vira no-op, então nenhum toggle chega ao `schtasks` nem ao UAC |
+| Autostart XDG (`.desktop`), recusando caminhos com `%`, `$`, `'`, `"`, `` ` `` ou `\` | O uwsm roda essas entradas pelo systemd, cujo gerador não roda esses caracteres nem com o escape certo do Desktop Entry |
+| Instância única por `flock` em `$XDG_RUNTIME_DIR` | Por usuário e por boot. O kernel solta a trava quando o dono morre, como o mutex abandonado do Windows |
+| Bandeja do Linux pelo `QSystemTrayIcon`, menu ainda do pystray (`dummy`) | A barra do Omarchy só mostra StatusNotifierItems, que os backends do pystray não registram. O menu continua um só para as duas plataformas |
+| Widget no Hyprland por regra de janela via `hyprctl eval`, refeita a cada exibição | Um cliente Wayland não se posiciona; sem regra, o widget vira um tile e rouba o foco. Um reload do Hyprland descarta a regra |
+| Leituras do Hyprland pelo socket, não pelo `hyprctl` | Rodam na thread do Qt uma vez por segundo: ~0,2 ms contra ~7 ms de fork e exec, e um Hyprland travado custa no máximo 0,25 s (números do comentário do código) |
+| Fonte do Linux pelo `fc-match sans-serif` | Sem Segoe UI, o texto saía na fonte bitmap do Pillow, de poucos pixels em qualquer tamanho |
+| Base danificada é apagada e desenhada de novo; base e imagem final gravadas ao lado e renomeadas (#32) | Um crash no meio da gravação já deixou uma base vazia, e o render falhava em toda faixa daquele álbum |
+| Compartilhar capa sem o cache de bases (#37) | Um estilo próprio não pode tirar a base do wallpaper do cache. A capa vem do cache da arte original, então o caso normal não baixa nada |
+| Texto do compartilhar capa dimensionado como em 1920 de altura | O quadrado mostra o mesmo tamanho de letra do story, em vez de uma cópia menor |
+| Android grava a capa em JPEG q95, como a letra | O PNG custaria centenas de ms no celular (§2.5). O desktop grava PNG |
+| Nunca sobrescrever ao gravar a capa (hard link a um nome livre) | Um rename substituiria um arquivo com o mesmo nome; o link falha. Sem hard link, cópia exclusiva |
+| `wl-copy` quando o Qt não está no Wayland | Com o Qt em XWayland ou offscreen, a imagem copiada não chega aos apps Wayland |
 
 ---
 
@@ -829,9 +1071,27 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #18 | Android: "Compartilhar letra" também com a música pausada (§2.5). Testado no A71 (debug) |
 | #19 | Desktop + Android: cache em disco da capa original e das cores por álbum (§3.1, §3.2). Desktop medido; Android testado à mão no A71 pelo usuário (troca de estilo sem esperar o download) e não medido |
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
+| #21 | Desktop: a suíte roda no Linux; pastas XDG (§3.1); dependências do Windows só no Windows (`requirements.txt` com marcadores) |
+| #22 | Desktop Linux: `MprisWatcher` (§2.8). Testado ao vivo com o spotifast (faixa, posição, seek de ±10 s); o `Seeked` do cliente oficial e a troca entre dois clientes tocando juntos não foram testados ao vivo |
+| #23 | Documentação: `PLANNING.md` marca #17–#19 como mergeados |
+| #25 | Desktop Linux: resolução pelo `hyprctl` (§2.8) |
+| #27 | Desktop Linux: tela bloqueada, instância única por `flock` e tela de bloqueio no-op (§2.8). A checagem de bloqueio foi testada ao vivo só com a sessão bloqueada |
+| #28 | Desktop Linux: bandeja Qt e ligação no `main.py` (`desktop.py`). Daqui em diante o app roda no Linux |
+| #29 | Desktop Linux: autostart XDG, updater com o venv do clone, assistente e token no Secret Service (§2.8) |
+| #30 | Desktop Linux: widget de letra no Hyprland (§2.8). Cliques passando com o widget travado e o visual ficaram para teste manual do usuário |
+| #31 | Desktop Linux: texto do wallpaper numa fonte do sistema (`fc-match`), não no bitmap do Pillow |
+| #32 | Desktop: base danificada no cache é desenhada de novo; base e imagem final gravadas de forma atômica (§2.2) |
+| #33 | Desktop: exe do Windows pela CI (§2.3b) |
+| #34 | CI: os artefatos da execução são o exe e o `.sha256`, não um zip |
+| #35 | Testes: três testes instáveis corrigidos (§5.2) |
+| #36 | Desktop: mascote (pendente neste documento, ver o topo) |
+| #37 | Desktop + Android: compartilhar capa (§2.9). Os instrumentados do #37 não rodaram no aparelho; copiar e colar à mão no Hyprland e no Windows e os tempos no A71 também não foram testados |
 | #38 | Android: tema fixado por música, seção na tela principal, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). `:core` com 527 testes. Testado à mão no A71 (One UI 5.1, debug): notificação, os dois widgets e CPU (§5.2). O bloco do tema não foi testado à mão |
 | #39–#43 | CI mais rápida (§6): testes e build em paralelo no Windows e no Android, suíte do desktop também no Linux, `pytest -n auto`, `uv`, smoke test por polling, Android debug pulado em pushes só de desktop/docs, `debug-cleanup` sem corrida. O workflow mais lento por push caiu de ~3m25s para ~2m40s |
 | #46 | Android: balão de letra flutuante (§2.7). Testado à mão no A71 (One UI, Android 13): sobre o launcher e o YouTube em tela cheia, arraste e encaixe, toque, ✕, tela de bloqueio, rotação, posição após reinstalar, "Ocultar balão" e a notificação própria no modo local. `MainContentTest` 38/38 no A71 |
+| #45 | CI: `desktop-tests.yml` no lugar do `linux.yml`; PR gera o exe só quando o build muda (§6) |
+| #47 | CI: o `changes` do Android debug compara a branch inteira com a `main` (§6) |
+| #48 | Desktop: cópia morta de `MprisWatcher` e `JeepneyBus` removida de `mpris.py`; todo `QtHost` desligado ao fim de cada teste |
 
 ### 5.2 Limitações conhecidas
 
@@ -845,8 +1105,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   *Personalização*.
 - **Tracklist:** só a primeira página (50 faixas). Box sets maiores resolvem o resto faixa a
   faixa.
-- **Desktop:** só o monitor primário. Não há limite de ampliação da arte (a 4K, 640 px viram
-  cerca de 1470 px).
+- **Desktop:** só o monitor primário (no Hyprland, o habilitado de menor `id`, §2.8). Não há
+  limite de ampliação da arte (a 4K, 640 px viram cerca de 1470 px).
 - **Dobráveis (validado em aparelho real):** a primeira abertura com um álbum novo baixa
   a arte de novo (a base do outro tamanho ainda não existe); até o redesenho chegar, o live
   wallpaper mostra o quadro da outra tela cortado. Com a tela de bloqueio sincronizada, ela é
@@ -904,9 +1164,44 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
     resolução e escala e redimensionar o widget foram testados pelo usuário em 2026-09-29, sem
     problemas;
   - não medido se o Spotify troca a faixa antes da timeline (a guarda conta a partir de 0);
-  - só segue o Spotify desktop, via SMTC. Com `use_smtc` desligado ou reprodução em outro
-    aparelho, não há posição para seguir;
+  - só segue o Spotify desktop, via SMTC ou MPRIS. Com `use_smtc` desligado ou reprodução em
+    outro aparelho, não há posição para seguir;
   - a dependência nova pesa ~211 MB instalada.
+- **Desktop no Linux (#21–#31):**
+  - **só Omarchy (Hyprland).** Precisa do link `~/.local/state/omarchy/current/background`, do
+    `omarchy-shell`, do `omarchy-hyprland-session-locked` e do `hyprctl`. Em outra
+    distribuição ou compositor: o render falha ao aplicar (`OSError`: pasta do link ausente),
+    a resolução cai em `fallback_resolution`, a checagem de bloqueio conta como desbloqueada e
+    o widget fica com a posição que o compositor der (sem regra do Hyprland). Não há camada
+    genérica (por exemplo, outro setter de wallpaper);
+  - **falha na checagem de bloqueio = desbloqueada.** Sem `omarchy-hyprland-session-locked`,
+    com timeout, ou com saída 2 (por exemplo, o app iniciado sem
+    `HYPRLAND_INSTANCE_SIGNATURE`), o Poller trata a sessão como desbloqueada e pode chamar a
+    API Web com a tela bloqueada. Isso enfraquece o invariante "nenhuma chamada com a tela
+    bloqueada". O efeito fica no caminho sem fonte local (Spotify fechado ou tocando em outro
+    aparelho), o único em que o Poller consulta o bloqueio (§2.2). O log avisa uma vez. O caso
+    "desbloqueado" da checagem não foi testado ao vivo (#27);
+  - a tela de bloqueio sempre mostra o wallpaper (mesmo link); não dá para desligar só ela
+    pelo app;
+  - o widget fica sempre por cima e só é posicionado com o Qt em Wayland. Cliques passando com
+    o widget travado: falta teste manual (#30);
+  - sem host de StatusNotifierItem na barra, não há ícone na bandeja; a janela de
+    configurações só abre por ele;
+  - um caminho do app com `%`, `$`, `'`, `"`, `` ` `` ou `\` impede o autostart (erro ao instalar);
+  - a CI roda a suíte no Ubuntu (job `linux` do `desktop-tests.yml`, §6), sem Hyprland nem
+    Omarchy de verdade;
+  - não há pacote nem exe do Linux: roda de um clone com venv.
+- **Compartilhar capa (#37):**
+  - diferenças aceitas: o desktop grava PNG na pasta Imagens ou copia; o Android usa a share
+    sheet. A prévia do desktop segue a troca de faixa; a tela do Android fica na faixa em que
+    foi aberta;
+  - os instrumentados do #37 (`CoverShareModelTest`, `CoverShareScreenTest` e os novos de
+    `WallpaperComposerTest`) não rodaram no aparelho. Copiar e colar à mão no Hyprland e no
+    Windows: falta teste manual. Tempos no A71: não medidos.
+- **Teste instável no Linux:** `test_the_layer_is_set_on_windows_itself_whenever_the_window_shows`
+  (`test_lyrics_widget_host.py`) falhou em 2 de 5 rodadas da suíte completa nesta revisão
+  (`3f7ee25`) e passa sozinho. Desde o #48, todo `QtHost` é desligado ao fim de cada teste; se
+  isso resolve este caso: não verificado.
 - **Teste instável (já existia, também na `main` limpa):** `test_onboarding_wizard.py` falha
   nesta máquina com o erro Tk "can't read text.tcl". No CI do Windows o Tcl às vezes não lê o
   próprio `init.tcl`/`tk.tcl` ao abrir uma raiz Tk ("couldn't read file ...: No error",
@@ -950,20 +1245,18 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 
 ### 5.3 Próximas prioridades
 
-1. **Port do desktop para Linux (Omarchy/Hyprland), em andamento** (decidido em 2026-10-01).
-   Abertos: #21 (fase 1: a suíte roda no Linux, caminhos XDG) e #22 (fase 2, etapa 8:
-   `MprisWatcher`). Antes do merge do #21, a suíte precisa passar no Windows. O resto do
-   Linux entra neste documento depois do merge.
-2. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
+1. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
    bateria do widget de letra em horas e rodar os instrumentados no HEAD.
-3. **Balão de letra:** conferir no A71 que ele some com o app aberto e volta ao sair (§5.2).
-4. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
-   compartilhar capa).
-5. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
+2. **Balão de letra:** conferir no A71 que ele some com o app aberto e volta ao sair (#49, §5.2).
+3. **Compartilhar capa** (#37, §5.2): rodar os instrumentados no A71 e testar copiar e colar
+   à mão no Hyprland e no Windows.
+4. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
    aparelho.
+5. **Documentar o mascote** (#36) neste documento.
 
-Entregues em #18 e #19 (mergeados em 2026-09-30): "Compartilhar letra" com a música pausada (#18) e o cache
-em disco da arte original e das cores (#19).
+Entregues: o port do desktop para Linux (Omarchy/Hyprland, #21–#31, mergeado em
+2026-10-23); "Compartilhar letra" com a música pausada (#18) e o cache em disco da arte
+original e das cores (#19), mergeados em 2026-09-30.
 
 Descartados por decisão do usuário (2026-09-24): limite de ampliação da arte no desktop,
 wallpaper por monitor e testes com Robolectric para `SpotifyAuth` e `SyncController`.
@@ -974,8 +1267,9 @@ wallpaper por monitor e testes com Robolectric para `SpotifyAuth` e `SyncControl
 
 | Alvo | Comando |
 |---|---|
-| Desktop: rodar | `.venv\Scripts\python main.py` (`--setup`, `--install-autostart`, `--uninstall-autostart`) |
-| Desktop: testes | `.venv\Scripts\pytest` (os testes do widget criam um `QApplication`: precisam do PySide6 instalado). Linux: `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q`. `-n auto` (pytest-xdist, no `requirements.txt`) roda em todos os núcleos |
+| Desktop: rodar | Windows: `.venv\Scripts\python main.py`; Linux: `.venv/bin/python main.py` (`--setup`, `--install-autostart`, `--uninstall-autostart`) |
+| Desktop: testes | Windows: `.venv\Scripts\pytest`; Linux: `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q` (os testes do widget criam um `QApplication`: precisam do PySide6 instalado). `-n auto` (pytest-xdist, no `requirements.txt`) roda em todos os núcleos |
+| Desktop: exe | `scripts\build-exe.ps1` (só Windows, §2.3b) |
 | Android: lógica pura | `cd android && ./gradlew :core:test` (cobertura: `:core:jacocoTestReport`) |
 | Android: app | `./gradlew :app:testDebugUnitTest`, `:app:connectedDebugAndroidTest` (celular desbloqueado e com a tela ligada), `:app:lintDebug` |
 | Android: release | `android/build-apk.cmd` (gera, confere a assinatura, copia para `android/dist/`, instala por USB se pedido) |

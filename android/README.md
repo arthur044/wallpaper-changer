@@ -1,6 +1,6 @@
 # Spotify Dynamic Wallpaper — Android
 
-Port Android do app de bandeja do Windows. Define o wallpaper (e opcionalmente a tela de
+Port Android do app de bandeja do desktop (Windows e Linux/Omarchy). Define o wallpaper (e opcionalmente a tela de
 bloqueio) como a capa do álbum que está tocando no Spotify.
 
 ## Como funciona
@@ -41,6 +41,15 @@ do Android. As letras vêm do [LRCLIB](https://lrclib.net), um serviço comunit�
 podem faltar ou ter erros. A letra só é buscada com a tela principal aberta, fica apenas em
 memória, e a imagem é um único arquivo temporário, apagado no próximo compartilhamento ou
 quando o app abre.
+
+**Compartilhar capa** (no Android e no desktop) — com uma faixa do Spotify no wallpaper,
+tocando ou pausada, a tela principal mostra "Compartilhar capa". A imagem tem a capa, a
+faixa e o artista, em Story (9:16, 1080×1920) ou Quadrado (1:1, 1080×1080), com o estilo do
+wallpaper ("Igual ao wallpaper") ou um próprio (fundo, desfoque, moldura, brilho, cartão de
+vidro e cantos). A tela mostra uma prévia, e "Compartilhar" abre o menu do Android. A
+escolha fica guardada nas configurações. Nenhuma chamada à API Web: a capa vem do cache ou
+do CDN do Spotify. A imagem (JPEG) também é um único arquivo temporário, separado do da
+letra.
 
 **Tema fixado** (só no Android) — na seção "Tema fixado" da tela principal, "Usar esta
 música como tema" guarda o visual da faixa do wallpaper: a capa oficial do Spotify (nunca a
@@ -229,6 +238,6 @@ builds de debug** (`BuildConfig.DEBUG`), pelo link no fim da tela principal.
   widget de letra e o balão de letra, com a tela ligada e um deles em uso) e
   `api.github.com`/GitHub Releases (só ao verificar ou baixar uma atualização).
 - O tema fixado (capa e cores) fica em `files/pinned_theme` até ser limpo.
-- A letra nunca é gravada no aparelho. A imagem compartilhada fica em `cache/share` até o
-  próximo compartilhamento ou a próxima abertura do app, e só o app escolhido no menu de
+- A letra nunca é gravada no aparelho. A imagem compartilhada (letra ou capa) fica em
+  `cache/share` até o próximo compartilhamento do mesmo tipo ou a próxima abertura do app, e só o app escolhido no menu de
   compartilhar recebe permissão para lê-la.
