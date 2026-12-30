@@ -3,7 +3,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from typing import Callable, Dict, Optional
+from typing import Callable, Dict, FrozenSet, Optional
 
 from src.config.paths import state_dir
 from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
@@ -108,18 +108,26 @@ def _tell_the_shell(absolute: Path, smooth: bool, run: Callable) -> None:
         )
 
 
-def _remove_old_wallpapers(current: Path, moment: float) -> None:
-    """Every wallpaper of ours but the current one and those replaced less
-    than _LINGER_S ago, which the shell may still be fading out from. Never
-    the file the link points to, whoever set it: the lock screen and the
-    next boot read it."""
-    for path, replaced in list(_replaced_at.items()):
-        if moment - replaced > _LINGER_S:
-            del _replaced_at[path]
+def pinned_paths(current: Optional[Path] = None, moment: Optional[float] = None) -> FrozenSet[Path]:
+    """Our wallpapers the screen may still show: [current], the file the link
+    points to (whoever set it: the lock screen and the next boot read it) and
+    those replaced less than _LINGER_S before [moment], which the shell may
+    still be fading out from. Older replaced ones are dropped from the record."""
+    if moment is not None:
+        for path, replaced in list(_replaced_at.items()):
+            if moment - replaced > _LINGER_S:
+                del _replaced_at[path]
+    pinned = set(_replaced_at)
     linked = _link_target(background_link())
+    pinned.update(path for path in (current, linked) if path is not None)
+    return frozenset(pinned)
+
+
+def _remove_old_wallpapers(current: Path, moment: float) -> None:
+    """Every wallpaper of ours but the pinned ones (pinned_paths)."""
+    pinned = pinned_paths(current, moment)
     for file in _wallpaper_dir().glob(f"{_PREFIX}*.png"):
-        resolved = file.resolve()
-        if resolved in (current, linked) or resolved in _replaced_at:
+        if file.resolve() in pinned:
             continue
         try:
             file.unlink()

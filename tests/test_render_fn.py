@@ -9,6 +9,26 @@ from src.graphics.base_cache import base_cache_key
 from src.graphics.layout import ArtLayout
 from src.spotify.client import NowPlaying
 
+class _Backend:
+    name = "fake"
+
+    def __init__(self, output, on_apply=lambda path, smooth: None):
+        self.output = output
+        self.on_apply = on_apply
+
+    def available(self):
+        return True
+
+    def next_output_path(self):
+        return self.output
+
+    def apply(self, path, smooth):
+        self.on_apply(path, smooth)
+
+    def pinned_paths(self):
+        return frozenset()
+
+
 _LAYOUT = ArtLayout(canvas_size=(400, 300), art_size=100, art_position=(150, 100))
 
 
@@ -28,8 +48,6 @@ def test_a_tray_change_during_a_render_cannot_poison_the_base_cache(monkeypatch,
     settings = Settings(show_track_info=False)  # solid
     monkeypatch.setattr(main, "compute_layout", lambda s: _LAYOUT)
     monkeypatch.setattr(main, "album_base_path", lambda key: tmp_path / f"{key}.png")
-    monkeypatch.setattr(main, "next_output_path", lambda: tmp_path / "wallpaper_a.png")
-    monkeypatch.setattr(main, "set_wallpaper", lambda path, smooth=False: None)
     art = _multicolor_png()
 
     def download_while_the_tray_switches_to_mesh(url):
@@ -38,7 +56,7 @@ def test_a_tray_change_during_a_render_cannot_poison_the_base_cache(monkeypatch,
 
     monkeypatch.setattr(renderer, "download_art", download_while_the_tray_switches_to_mesh)
 
-    main._make_render_fn(settings)(NowPlaying(True, "t1", "a1", "http://x/a1.jpg", "Track", "Artist"))
+    main._make_render_fn(settings, backend=_Backend(tmp_path / "wallpaper_a.png"))(NowPlaying(True, "t1", "a1", "http://x/a1.jpg", "Track", "Artist"))
 
     solid_key = base_cache_key("a1", _LAYOUT.canvas_size, Settings(show_track_info=False))
     base = Image.open(tmp_path / f"{solid_key}.png").convert("RGB")
@@ -53,8 +71,7 @@ def test_the_render_holds_the_art_lock_the_share_card_shares(monkeypatch, tmp_pa
     held = []
     monkeypatch.setattr(main, "compute_layout", lambda s: _LAYOUT)
     monkeypatch.setattr(main, "album_base_path", lambda key: tmp_path / f"{key}.png")
-    monkeypatch.setattr(main, "next_output_path", lambda: tmp_path / "wallpaper_a.png")
-    monkeypatch.setattr(main, "set_wallpaper", lambda path, smooth=False: held.append(("set", lock.locked())))
+    backend = _Backend(tmp_path / "wallpaper_a.png", lambda path, smooth: held.append(("set", lock.locked())))
 
     def fake_render(*args):
         held.append(("render", lock.locked()))
@@ -62,7 +79,7 @@ def test_the_render_holds_the_art_lock_the_share_card_shares(monkeypatch, tmp_pa
 
     monkeypatch.setattr(main, "render_for_now_playing", fake_render)
 
-    main._make_render_fn(Settings(), art_lock=lock)(NowPlaying(True, "t1", "a1", "http://x/a1.jpg", "Track", "Artist"))
+    main._make_render_fn(Settings(), art_lock=lock, backend=backend)(NowPlaying(True, "t1", "a1", "http://x/a1.jpg", "Track", "Artist"))
 
     # Held while the art cache is in use, released before the wallpaper is set.
     assert held == [("render", True), ("set", False)]

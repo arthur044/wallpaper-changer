@@ -23,12 +23,13 @@ from src.os_integration import frozen
 from src.os_integration import restart
 from src.os_integration import single_instance
 from src.os_integration.autostart import install_autostart, refresh_autostart, uninstall_autostart
-from src.os_integration.desktop import MediaWatcher, next_output_path, set_wallpaper, tray_icon_factory
+from src.os_integration.desktop import WALLPAPER_BACKENDS, MediaWatcher, tray_icon_factory
 from src.onboarding.state import needs_onboarding, should_abort_after_wizard
 from src.onboarding.wizard import run_wizard
 from src.os_integration.session_lock import is_workstation_locked
 from src.os_integration.tray import TrayApp
 from src.os_integration.updater import Updater
+from src.os_integration.wallpaper_backend import WallpaperBackend, detect_backend
 from src.spotify.auth import build_auth_manager, reauthenticate
 from src.spotify.client import NowPlaying
 from src.spotify.poller import Poller
@@ -51,10 +52,13 @@ def _make_render_fn(
     tint: Optional[TintHolder] = None,
     art_cache: Optional[AlbumArtCache] = None,
     art_lock: Optional[threading.Lock] = None,
+    backend: Optional[WallpaperBackend] = None,
 ):
     # [art_lock] is shared with the share card: the art cache is not safe to
     # use from two threads at once.
     art_lock = art_lock if art_lock is not None else threading.Lock()
+    # Picked once: the render never looks for another backend.
+    backend = backend if backend is not None else detect_backend(WALLPAPER_BACKENDS)
 
     def render(now_playing: NowPlaying) -> None:
         if not now_playing.art_url or not now_playing.album_id:
@@ -66,12 +70,12 @@ def _make_render_fn(
         snapshot = dataclasses.replace(settings)
         layout = compute_layout(snapshot)
         base_path = album_base_path(base_cache_key(now_playing.album_id, layout.canvas_size, snapshot))
-        output_path = next_output_path()
+        output_path = backend.next_output_path()
         with art_lock:
             album_color = render_for_now_playing(now_playing, snapshot, layout, base_path, output_path, art_cache)
         if tint is not None:
             tint.set(album_color)  # the lyrics widget's background follows the album
-        set_wallpaper(output_path, smooth=snapshot.smooth_transition)
+        backend.apply(output_path, smooth=snapshot.smooth_transition)
         if snapshot.sync_lock_screen:
             lockscreen.request_update(output_path)
 

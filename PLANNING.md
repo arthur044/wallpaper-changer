@@ -82,9 +82,15 @@ Invariantes nas duas plataformas:
 ### 2.2 Desktop: componentes e threads
 
 As peças que dependem do sistema são escolhidas uma vez, pela plataforma, em
-`os_integration/desktop.py`: `MediaWatcher` (fonte local), `next_output_path` e
-`set_wallpaper` (aplicação) e `tray_icon_factory` (ícone da bandeja). As duas versões de
-cada peça têm a mesma interface. O resto do Linux (resolução, tela bloqueada, instância
+`os_integration/desktop.py`: `MediaWatcher` (fonte local), `WALLPAPER_BACKENDS` (aplicação
+do wallpaper) e `tray_icon_factory` (ícone da bandeja). As duas versões de cada peça têm a
+mesma interface. O backend do wallpaper (`wallpaper_backend.py`, interface
+`WallpaperBackend`: `available`, `next_output_path`, `apply`, `pinned_paths`) é detectado uma
+vez, quando o `render_fn` é criado no start: o primeiro disponível da lista (`WindowsBackend`
+no Windows, `OmarchyBackend` no Linux). Sem nenhum, `NoBackend`: o render ainda desenha (a
+cor do widget segue o álbum), num arquivo só, sobrescrito (`wallpaper_unapplied.png` no
+cache), e `apply` levanta `WallpaperUnavailable` (§2.1). O Omarchy criado depois do start só
+é visto ao reiniciar o app. O resto do Linux (resolução, tela bloqueada, instância
 única, autostart, widget) decide por `sys.platform` dentro do próprio módulo (§2.8).
 
 | Thread | Componente | Função |
@@ -150,10 +156,10 @@ do arquivo da base.
    Antes disso, `sample_widget_tint` tira a cor do quarto inferior direito da base já em
    memória (2–4 ms a 1080p, sem segunda passada do ColorThief). `render_for_now_playing` devolve essa cor, que vai para o `TintHolder` do
    widget. `base_cache_key` e o desenho não mudaram.
-5. `next_output_path`: no Windows, alterna entre `wallpaper_a.png` e `wallpaper_b.png`, para
+5. `backend.next_output_path`: no Windows, alterna entre `wallpaper_a.png` e `wallpaper_b.png`, para
    o Explorer nunca segurar lock no arquivo sendo escrito. No Linux, um arquivo novo a cada
    troca (§2.8).
-6. `set_wallpaper`: no Windows, direto (`SystemParametersInfoW`) ou com fade
+6. `backend.apply`: no Windows, direto (`SystemParametersInfoW`) ou com fade
    (`IActiveDesktop`); o fade cai para o modo direto se falhar. No Linux, o link do Omarchy
    e o IPC do shell (§2.8).
 7. Se `sync_lock_screen` está ligado, chama `lockscreen.request_update`. No Linux é no-op:
@@ -648,9 +654,9 @@ dependem de comandos e caminhos dele (§5.2). A escolha das peças está em §2.
    `smooth_transition` (a animação do próprio shell). Timeout de 5 s. Se o shell não
    responde ou recusa, só loga: o link já vale para a tela de bloqueio e para o próximo
    início do shell.
-4. Apaga os `wallpaper_*.png` antigos da pasta, menos o atual, o que o link aponta (mesmo
-   que outro programa o tenha posto) e os trocados há menos de 2 s, que o shell ainda pode
-   estar mostrando no fade.
+4. Apaga os `wallpaper_*.png` antigos da pasta, menos os fixados (`pinned_paths`): o atual,
+   o que o link aponta (mesmo que outro programa o tenha posto) e os trocados há menos de
+   2 s, que o shell ainda pode estar mostrando no fade.
 
 Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o
 link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache`.
