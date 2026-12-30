@@ -46,7 +46,7 @@ jobs:
           while IFS= read -r file; do
             case "$file" in
               main.py|requirements.txt|pytest.ini|src/*|tests/*|scripts/*|docs/*|*.md) ;;
-              .github/workflows/windows.yml|.github/workflows/linux.yml|.github/workflows/debug-cleanup.yml) ;;
+              .github/workflows/windows.yml|.github/workflows/desktop-tests.yml|.github/workflows/debug-cleanup.yml) ;;
               *) android=true; echo "needs an APK: $file"; break ;;
             esac
           done < <(git diff --name-only "$base" HEAD)

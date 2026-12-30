@@ -1,8 +1,7 @@
-# Linux channel: runs the desktop test suite on Ubuntu. The app runs on
-# Linux (Omarchy/Hyprland) since #21-#31, but only Windows ran the suite in CI:
-# a Linux-only break reached main unseen. Tests only; nothing is built or
-# published here.
-name: Desktop tests (Linux)
+# The desktop test suite on Linux and Windows, for every change to the
+# desktop code. Tests only; the exe is built and published by windows.yml,
+# which on main runs its own Windows tests before publishing.
+name: Desktop tests
 
 on:
   push:
@@ -13,7 +12,7 @@ on:
       - pytest.ini
       - src/**
       - tests/**
-      - .github/workflows/linux.yml
+      - .github/workflows/desktop-tests.yml
   pull_request:
     paths:
       - main.py
@@ -21,18 +20,18 @@ on:
       - pytest.ini
       - src/**
       - tests/**
-      - .github/workflows/linux.yml
+      - .github/workflows/desktop-tests.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-${{ github.event_name }}-${{ github.ref }}
+  group: desktop-tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -66,3 +65,38 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: xvfb-run -a python -m pytest -q -n auto
+
+  # On main, windows.yml runs these same tests before it publishes the exe.
+  windows:
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
+
+      - name: Install
+        run: uv pip install --system -r requirements.txt
+
+      - name: Test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -q -n auto --ignore=tests/test_onboarding_wizard.py
+
+      # The Tk flake and its retries: see windows.yml.
+      - name: Test the wizard (Tk)
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            python -m pytest -q tests/test_onboarding_wizard.py && exit 0
+            echo "wizard tests failed (try $attempt of 3)"
+          done
+          exit 1
