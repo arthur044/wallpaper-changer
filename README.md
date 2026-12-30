@@ -143,6 +143,9 @@ com uma cópia do arquivo antes. **Remove integration** tira a linha.
 - Python 3.11+ com `venv` e `tkinter`, para o assistente gráfico (sem ele, o assistente roda
   no terminal);
 - um Secret Service ativo (por exemplo, o gnome-keyring), onde o token fica guardado;
+  no Hyprland sem Omarchy não há desbloqueio do chaveiro pelo login (PAM): a primeira vez que
+  o token é guardado pode pedir a senha do chaveiro, ou falhar sem o `gcr`, e aí o login do
+  Spotify é pedido a cada início (não medido);
 - `fc-match` (fontconfig), para a fonte do texto;
 - opcionais: `wl-copy` (wl-clipboard), para o **Copy** do compartilhar capa com o Qt fora do
   Wayland, e `xdg-user-dir`, para achar a pasta Imagens.

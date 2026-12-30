@@ -2,7 +2,6 @@
 each distribution. Never with the real ones, and never past the package
 check (--no-venv --no-autostart)."""
 
-import os
 import shutil
 import subprocess
 import sys
@@ -64,7 +63,7 @@ def _run(tmp_path, os_id, known="", installed="", like="", python=_PYTHON_OK, om
     )
 
 
-ARCH_ALL = "hyprland awww hyprpaper hyprlock gnome-keyring python tk fontconfig wl-clipboard xdg-user-dirs git libxkbcommon mesa"
+ARCH_ALL = "hyprland awww swww hyprpaper hyprlock gnome-keyring python tk fontconfig wl-clipboard xdg-user-dirs git libxkbcommon mesa"
 
 
 def test_arch_suggests_one_pacman_line_and_stops_without_running_it(tmp_path):
@@ -74,7 +73,7 @@ def test_arch_suggests_one_pacman_line_and_stops_without_running_it(tmp_path):
     line = next(l for l in result.stdout.splitlines() if l.strip().startswith("sudo "))
     assert line.split()[:4] == ["sudo", "pacman", "-S", "--needed"]
     packages = line.split()[4:]
-    assert "awww" in packages and "hyprpaper" not in packages, "one wallpaper daemon: awww first"
+    assert "awww" in packages and "swww" not in packages and "hyprpaper" not in packages, "one wallpaper daemon: awww first"
     assert "python" not in packages and "git" not in packages, "already installed"
 
 
@@ -135,4 +134,20 @@ def test_the_script_never_calls_sudo(tmp_path):
 
     code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
     assert not any(line.lstrip().startswith("sudo ") for line in code)
-    assert os.access(SCRIPT, os.X_OK)
+
+
+def test_done_says_except_when_something_is_not_shipped(tmp_path):
+    installed = ARCH_ALL.replace("hyprland ", "")
+    result = _run(tmp_path, "arch", known=installed, installed=installed)
+
+    assert result.returncode == 0
+    assert "  hyprland" in result.stdout.splitlines()
+    assert "System packages: done, except the ones listed above." in result.stdout
+
+
+def test_the_script_is_committed_executable():
+    # A clone gets the mode from git, not from this checkout.
+    staged = subprocess.run(
+        ["git", "ls-files", "-s", str(SCRIPT)], capture_output=True, text=True, cwd=SCRIPT.parent
+    ).stdout
+    assert staged.startswith("100755"), staged

@@ -49,7 +49,7 @@ family() {
 case "$(family)" in
   arch)
     install="sudo pacman -S --needed"
-    wanted=(hyprland "awww|hyprpaper" hyprlock gnome-keyring python tk fontconfig
+    wanted=(hyprland "awww|swww|hyprpaper" hyprlock gnome-keyring python tk fontconfig
             wl-clipboard xdg-user-dirs git libxkbcommon mesa)
     known() { pacman -Si "$1" >/dev/null 2>&1; }
     installed() { pacman -Q "$1" >/dev/null 2>&1; }
@@ -114,7 +114,11 @@ if (( ${#to_install[@]} )); then
   echo "  $install ${to_install[*]}"
   exit 2
 fi
-echo "System packages: done."
+if (( ${#not_shipped[@]} )); then
+  echo "System packages: done, except the ones listed above."
+else
+  echo "System packages: done."
+fi
 
 python="python3"
 command -v "$python" >/dev/null 2>&1 || python="python"
