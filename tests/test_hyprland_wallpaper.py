@@ -8,7 +8,7 @@ import pytest
 from src.config import paths
 from src.config.settings import Settings
 from src.os_integration import hyprland_wallpaper, omarchy_wallpaper
-from src.os_integration.hyprland_wallpaper import AwwwBackend, HyprpaperBackend, SwaybgBackend, linux_backends
+from src.os_integration.hyprland_wallpaper import AwwwBackend, CommandBackend, HyprpaperBackend, SwaybgBackend, linux_backends
 from src.os_integration.wallpaper_backend import OmarchyBackend, detect_backend
 from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 
@@ -327,3 +327,61 @@ def test_what_hyprland_starts_at_login_for_each_backend():
     assert AwwwBackend(which=_which("swww")).daemon_command == "swww-daemon"
     assert HyprpaperBackend().daemon_command == "hyprpaper"
     assert getattr(SwaybgBackend(), "daemon_command", None) is None, "the app starts swaybg itself"
+
+
+
+# --- wallpaper_command ------------------------------------------------------------
+
+
+def test_a_wallpaper_command_is_the_only_candidate_even_over_omarchy_and_a_fixed_backend(home):
+    (home / ".local" / "state" / "omarchy" / "current").mkdir(parents=True)
+
+    candidates = list(linux_backends("swaybg", "gsettings set org.gnome.desktop.background picture-uri file://{path}"))
+
+    assert [backend.name for backend in candidates] == ["command"]
+
+
+def test_a_blank_wallpaper_command_is_ignored():
+    assert [backend.name for backend in linux_backends("auto", "   ")][0] == "omarchy"
+
+
+def test_the_command_runs_without_a_shell_with_path_in_place(tmp_path):
+    run = Run((0, ""))
+    backend = CommandBackend("feh --bg-fill '{path}' --no-fehbg", run=run)
+    path = _drawn(backend)
+
+    backend.apply(path, smooth=False)
+
+    assert run.calls == [["feh", "--bg-fill", str(path.resolve()), "--no-fehbg"]]
+
+
+def test_without_path_in_the_command_the_file_goes_last():
+    assert CommandBackend("swaybg -m fill -i").argv(hyprland_wallpaper.Path("/x/w.png")) == ["swaybg", "-m", "fill", "-i", "/x/w.png"]
+
+
+def test_shell_syntax_is_not_run_by_a_shell():
+    # "; rm" stays an argument: there is no shell to split on it.
+    assert CommandBackend("setter {path}; rm -rf ~").argv(hyprland_wallpaper.Path("/w.png")) == ["setter", "/w.png;", "rm", "-rf", "~"]
+
+
+@pytest.mark.parametrize("answer, error", [((1, "nope"), "failed \\(1\\)"), (None, "could not run")])
+def test_a_failing_command_raises_wallpaper_unavailable(answer, error):
+    if answer is None:
+        def run(command, **kwargs):
+            raise FileNotFoundError("no such setter")
+    else:
+        run = Run(answer)
+    backend = CommandBackend("setter {path}", run=run)
+
+    with pytest.raises(WallpaperUnavailable, match=error):
+        backend.apply(_drawn(backend), smooth=False)
+
+
+def test_an_unreadable_command_raises_wallpaper_unavailable():
+    with pytest.raises(WallpaperUnavailable, match="can't be read"):
+        CommandBackend("setter '{path}").argv(hyprland_wallpaper.Path("/w.png"))
+
+
+def test_the_command_setting_must_be_text():
+    assert Settings.from_dict({"wallpaper_command": 3}).wallpaper_command == ""
+    assert Settings.from_dict({"wallpaper_command": "x {path}"}).wallpaper_command == "x {path}"

@@ -7,9 +7,9 @@ if sys.platform == "win32":
     from src.os_integration.smtc import SmtcWatcher as MediaWatcher
     from src.os_integration.wallpaper_backend import WindowsBackend
 
-    def wallpaper_backends(choice: str):
+    def wallpaper_backends(choice: str, command: str = ""):
         """The candidates detect_backend picks from, in order. Windows has one;
-        `wallpaper_backend` is for Linux."""
+        `wallpaper_backend` and `wallpaper_command` are for Linux."""
         return [WindowsBackend()]
 
     # pystray draws the icon itself.

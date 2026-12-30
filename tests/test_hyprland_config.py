@@ -242,7 +242,8 @@ def test_on_omarchy_nothing_is_offered_and_nothing_is_refreshed(tmp_path):
 
 def test_the_group_offers_set_up_then_remove(tmp_path):
     config = _config(tmp_path, "lua")
-    integration = HyprlandIntegration(_Backend("awww", "awww-daemon"), lambda: APP, config=lambda: config, now=lambda: 7)
+    real = [sys.executable, __file__]  # paths that exist: not "starts a removed copy"
+    integration = HyprlandIntegration(_Backend("awww", "awww-daemon"), lambda: real, config=lambda: config, now=lambda: 7)
 
     assert integration.status().can_set_up
     assert "awww-daemon" in integration.describe_set_up() and config.include in integration.describe_set_up()
@@ -269,3 +270,75 @@ def test_an_app_path_hyprlang_cant_hold_leaves_the_config_alone(tmp_path):
 
     assert config.main.read_text() == USER_CONF
     assert not list(config.main.parent.glob("*.bak.*"))
+
+
+
+def test_details_show_hyprland_the_backend_its_daemon_and_the_line(tmp_path):
+    config = _config(tmp_path, "lua")
+    integration = HyprlandIntegration(
+        _Backend("awww", "awww-daemon"),
+        lambda: APP,
+        config=lambda: config,
+        process_running=lambda name: name == "awww-daemon",
+        hyprland_running=lambda: True,
+    )
+
+    lines = integration.details()
+
+    assert lines[:3] == ["Hyprland: running", "Wallpaper backend in use: awww", "awww-daemon: running"]
+    assert lines[3].startswith("Not set up")
+
+
+def test_details_say_when_no_backend_is_available(tmp_path):
+    integration = HyprlandIntegration(_Backend("none"), lambda: APP, config=lambda: None, hyprland_running=lambda: False)
+
+    lines = integration.details()
+
+    assert "not detected" in lines[0]
+    assert "none available" in lines[1]
+
+
+def test_choose_saves_only_a_change(tmp_path):
+    from src.config.settings import Settings
+
+    settings, saved = Settings(), []
+    integration = HyprlandIntegration(_Backend("awww"), lambda: APP, config=lambda: None, settings=settings, save=saved.append)
+
+    assert integration.choose("auto", "  ") is False
+    assert integration.choose("swaybg", " feh {path} ") is True
+
+    assert (settings.wallpaper_backend, settings.wallpaper_command) == ("swaybg", "feh {path}")
+    assert saved == [settings]
+
+
+def test_a_process_is_found_by_its_name(tmp_path):
+    import os
+
+    proc = tmp_path / "proc"
+    (proc / "12").mkdir(parents=True)
+    (proc / "12" / "comm").write_text("awww-daemon\n")
+    (proc / "self").mkdir()
+
+    assert hyprland_config.process_running_by_name("awww-daemon", proc)
+    assert not hyprland_config.process_running_by_name("hyprpaper", proc)
+    assert os.getuid() >= 0
+
+
+
+def test_a_login_pointing_at_a_removed_copy_offers_set_up_again(tmp_path):
+    config = _config(tmp_path, "lua")
+    here = [str(tmp_path / "python"), str(tmp_path / "main.py")]
+    for path in here:
+        open(path, "w").close()
+    integrate(config, startup_commands(["/gone/worktree/python", "/gone/worktree/main.py"], None), now=lambda: 1)
+    integration = HyprlandIntegration(_Backend("awww"), lambda: here, config=lambda: config, now=lambda: 2)
+
+    status = integration.status()
+    assert status.can_set_up and status.can_remove
+    assert "/gone/worktree/python" in status.text
+
+    integration.set_up()
+
+    assert hyprland_config.saved_app_command(config) == here
+    assert not integration.status().can_set_up
+    assert config.main.read_text().count(config.include) == 1

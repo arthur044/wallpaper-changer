@@ -8,6 +8,7 @@ documentation and waypaper's use of them."""
 
 import logging
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -324,10 +325,53 @@ def _is_swaybg(pid: int) -> bool:
     return os.path.basename(command.decode(errors="replace")) == "swaybg"
 
 
-def linux_backends(choice: str) -> Iterable:
-    """The candidates for `wallpaper_backend`, in order. An explicit choice is
-    the only candidate, so it wins even over Omarchy; auto keeps Omarchy first."""
+class CommandBackend(_FileBackend):
+    """`wallpaper_command`: any other setup (GNOME, KDE, Sway, X11...). Split
+    like a shell would (shlex) but run without one; every `{path}` becomes the
+    file, or the file goes last when there is none. Exit 0 is success."""
+
+    name = "command"
+
+    def __init__(self, template: str, run: Callable = subprocess.run) -> None:
+        super().__init__()
+        self._template = template
+        self._run = run
+
+    def argv(self, path: Path) -> List[str]:
+        try:
+            parts = shlex.split(self._template)
+        except ValueError as exc:
+            raise WallpaperUnavailable(f"wallpaper_command can't be read: {exc}") from exc
+        if not parts:
+            raise WallpaperUnavailable("wallpaper_command is empty")
+        if not any("{path}" in part for part in parts):
+            return parts + [str(path)]
+        return [part.replace("{path}", str(path)) for part in parts]
+
+    def available(self) -> bool:
+        return bool(self._template.strip())
+
+    def apply(self, path: Path, smooth: bool) -> None:
+        absolute = self._check_file(path)
+        command = self.argv(absolute)
+        try:
+            result = self._run(command, capture_output=True, text=True, timeout=_COMMAND_TIMEOUT_S)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise WallpaperUnavailable(f"wallpaper_command could not run: {exc}") from exc
+        if result.returncode != 0:
+            output = (result.stderr or result.stdout or "").strip()[:200]
+            raise WallpaperUnavailable(f"wallpaper_command failed ({result.returncode}): {output}")
+        self._applied(absolute)
+
+
+def linux_backends(choice: str, command: str = "") -> Iterable:
+    """The candidates, in order. `wallpaper_command`, when set, is the only
+    one; so is an explicit `wallpaper_backend`: both win even over Omarchy.
+    auto keeps Omarchy first."""
     from src.os_integration.wallpaper_backend import OmarchyBackend
+
+    if command.strip():
+        return [CommandBackend(command)]
 
     by_name = {
         "omarchy": OmarchyBackend,

@@ -89,7 +89,8 @@ mesma interface. O backend do wallpaper (`wallpaper_backend.py`, interface
 vez, quando o `render_fn` é criado no start: o primeiro disponível da lista. No Windows, só
 `WindowsBackend`. No Linux (`hyprland_wallpaper.linux_backends`), `wallpaper_backend`
 decide: `auto` tenta Omarchy, `awww`/`swww`, `hyprpaper` e `swaybg`, nessa ordem; uma escolha
-fixa é a única candidata e vence até o Omarchy (§2.8). Sem nenhum, `NoBackend`: o render ainda desenha (a
+fixa é a única candidata e vence até o Omarchy. `wallpaper_command` preenchido vence os dois
+(`CommandBackend`, §2.8). Sem nenhum, `NoBackend`: o render ainda desenha (a
 cor do widget segue o álbum), num arquivo só, sobrescrito (`wallpaper_unapplied.png` no
 cache), e `apply` levanta `WallpaperUnavailable` (§2.1). O Omarchy criado depois do start só
 é visto ao reiniciar o app. O resto do Linux (resolução, tela bloqueada, instância
@@ -191,7 +192,7 @@ exceção de paridade, porque o Android não tem bandeja.
 | Peça | Papel |
 |---|---|
 | Menu da bandeja (`TrayApp`) | `Settings...` (também o clique esquerdo no ícone, `default=True`), `Share cover...` (habilitado só com uma faixa no wallpaper, §2.9), `Pause`/`Resume`, o item do mascote (pendente, ver o topo), `Re-authenticate` (visível só com `AppStatus.ERROR`) e `Exit` (desabilitado durante uma atualização) |
-| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8), Hyprland (só no Linux: status, "Set up Hyprland..." e "Remove integration", §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
+| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8), Hyprland (só no Linux: status do Hyprland, do backend em uso, do daemon e da linha na config; "Set up Hyprland..." e "Remove integration"; seletor de `wallpaper_backend` e campo `wallpaper_command`, salvos por "Save wallpaper backend", que oferece reiniciar o app; §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
 | `StyleActions` (`style_actions.py`) | Lógica de estilo (fundo, blur, glow, moldura, cartão de vidro, transição). Sem Qt: altera a mesma `Settings` que o render lê, grava e pede o redesenho. Só age se o valor mudou |
 | `AppCommands` (`commands.py`) | Dataclass congelada de callbacks que a bandeja entrega à janela (`TrayApp.commands()`); as ações lentas (UAC, git, assistente, parada do Poller) rodam em thread própria e voltam na hora |
 | `QtHost.open_settings()` | Abre a janela na thread do Qt, por sinal do `_Bridge` |
@@ -670,6 +671,7 @@ mesma pasta do Omarchy; ficam o atual, o anterior e o que o link do Omarchy apon
 | `awww` (ou `swww`, o nome antigo) | `WAYLAND_DISPLAY` e o binário no PATH (`awww` antes de `swww`) | `awww img <arquivo> --transition-type none`, ou `fade` com 0,4 s quando `smooth_transition`. Sem resposta, sobe `awww-daemon` (sessão própria: sobrevive ao app), espera até 2 s pelo `query` e tenta de novo. Sobe uma vez só; de novo, só depois de uma troca que funcionou (o daemon morreu depois) |
 | `hyprpaper` | `HYPRLAND_INSTANCE_SIGNATURE`, `hyprpaper` e `hyprctl` | `hyprctl hyprpaper preload`, `wallpaper "<monitor>,<arquivo>"` em cada monitor ativo (sem desativados e espelhos) e `unload unused`. O 0.8 não tem mais `preload`: a falha dele é ignorada. Sem resposta, sobe o `hyprpaper` e tenta de novo; de novo, só depois de uma troca que funcionou. Sem fade |
 | `swaybg` | `WAYLAND_DISPLAY` e `swaybg` | Um `swaybg -i <arquivo> -m fill` novo por troca; 0,3 s depois, se ele está vivo, o anterior recebe SIGTERM. O pid fica em `swaybg.pid` no `state_dir()`, então o `swaybg` deixado por uma execução anterior também para; só se `/proc/<pid>/cmdline` ainda for `swaybg`. Sem fade |
+| `command` (`wallpaper_command`) | O campo preenchido | `shlex.split` do texto, sem shell; cada `{path}` vira o arquivo (sem `{path}`, ele vai no fim). Saída diferente de 0, erro ao rodar ou timeout de 10 s levantam `WallpaperUnavailable`. Serve para qualquer outro setup (GNOME, KDE, Sway, X11). Sem fade |
 
 Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o
 link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache`.
@@ -733,6 +735,9 @@ depois o app (o mesmo comando do autostart, com aspas de shell):
   quebraria o `source =`) recebe o comando da cópia que está rodando. Sem a linha, nada é
   tocado.
 - No Omarchy, o grupo só avisa que não há o que configurar, com os botões desligados.
+- Com a linha presente e o comando salvo apontando para um caminho que sumiu (um worktree
+  removido), o status diz qual e "Set up Hyprland..." volta a ficar ativo: refaz o arquivo
+  com a cópia que está rodando, sem segunda linha nem cópia da config.
 - O app pode subir duas vezes (exec do Hyprland e autostart XDG via uwsm/dex): o segundo acha o
   lock de instância única e sai (`main`).
 - As regras de janela do widget e do mascote continuam em tempo de execução (com tamanho e
@@ -931,6 +936,7 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `smooth_transition` | false | ambas (mecanismos diferentes; no Linux, a animação do `omarchy-shell`) | não |
 | `sync_lock_screen` | false | ambas (no Linux, sem efeito: §2.8) | não |
 | `wallpaper_backend` | `auto` \| `omarchy` \| `awww` \| `swww` (nome antigo do `awww`) \| `hyprpaper` \| `swaybg` | desktop (Linux; lida no start) | não |
+| `wallpaper_command` | `""` (texto; outro tipo volta ao padrão) | desktop (Linux; lida no start; preenchido, vence `wallpaper_backend` e o Omarchy) | não |
 | `art_offset_y_pct` | 0.0 | Android | sim |
 | `paused`, `sync_enabled`, `onboarding_done`, `local_only` | false | Android | não |
 | `fallback_resolution`, `log_level` | `[1920,1080]`, `INFO` | desktop | — |

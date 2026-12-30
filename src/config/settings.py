@@ -85,6 +85,10 @@ class Settings:
     # Linux: quem aplica o wallpaper (WALLPAPER_BACKEND_CHOICES). Uma escolha
     # fixa vence até o Omarchy; lida uma vez, no start.
     wallpaper_backend: str = "auto"
+    # Linux: um comando próprio para aplicar o wallpaper, sem shell; {path} vira
+    # o arquivo (sem {path}, ele vai no fim). Preenchido, vence wallpaper_backend
+    # e o Omarchy. Lido uma vez, no start.
+    wallpaper_command: str = ""
     # Widget de letra (só no desktop). Ligado pela janela de configurações; travado,
     # os cliques passam por ele; "sempre na frente" em vez de atrás das janelas.
     lyrics_widget_enabled: bool = False
@@ -133,6 +137,9 @@ class Settings:
         for key in ("lyrics_widget_geometry", "mascot_geometry"):
             if key in filtered:
                 filtered[key] = _valid_widget_geometry(filtered[key], key)
+        if "wallpaper_command" in filtered and not isinstance(filtered["wallpaper_command"], str):
+            logger.warning("Invalid wallpaper_command=%r in config, using default", filtered["wallpaper_command"])
+            del filtered["wallpaper_command"]
         if "mascot_scale" in filtered:
             filtered["mascot_scale"] = _clamp_mascot_scale(filtered["mascot_scale"])
         frame = filtered.get("art_frame")

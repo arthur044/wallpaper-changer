@@ -370,6 +370,18 @@ class _Hyprland:
     def describe_set_up(self):
         return "adds one line"
 
+    def details(self):
+        return ["Hyprland: running", self.status().text]
+
+    def chosen(self):
+        return getattr(self, "choice", ("auto", ""))
+
+    def choose(self, backend, command):
+        if (backend, command.strip()) == self.chosen():
+            return False
+        self.choice = (backend, command.strip())
+        return True
+
     def set_up(self):
         self.calls.append("set_up")
         self.integrated = True
@@ -457,3 +469,33 @@ def test_a_failed_set_up_is_shown_not_raised(app, monkeypatch):
     _button(window, "Set up Hyprland...").click()
 
     assert told == ["It did not finish: read-only file system"]
+
+
+def test_the_backend_choice_shows_and_saving_offers_a_restart(app, monkeypatch):
+    from PySide6.QtWidgets import QComboBox, QLineEdit, QMessageBox
+
+    hyprland = _Hyprland()
+    hyprland.choice = ("hyprpaper", "")
+    settings = Settings()
+    style = StyleActions(settings, lambda s: None, lambda: None)
+    fake_app = _App()
+    window = SettingsWindow(settings, style, _Lyrics(), fake_app.commands(), hyprland=hyprland)
+    combo = next(c for c in window.findChildren(QComboBox) if c.findData("swaybg") >= 0)
+    field = window.findChildren(QLineEdit)[0]
+    assert combo.currentData() == "hyprpaper"
+
+    asked, _ = _answer(monkeypatch, QMessageBox.Yes)
+    field.setText("  swww img {path} ")
+    _button(window, "Save wallpaper backend").click()
+
+    assert hyprland.choice == ("hyprpaper", "swww img {path}")
+    assert len(asked) == 1 and fake_app.calls == ["restart"]
+
+    _button(window, "Save wallpaper backend").click()  # nothing changed: no prompt
+    assert len(asked) == 1
+
+
+def test_the_hyprland_status_lists_the_details(app):
+    window = _hyprland_window(_Hyprland())
+
+    assert any("Hyprland: running" in label.text() for label in window.findChildren(QLabel))
