@@ -8,6 +8,21 @@ name: Android debug
 on:
   push:
     branches-ignore: [main]
+    # A push that only touches the desktop app or the docs builds the same APK
+    # as before: no pre-release for it. A branch that also changes android/
+    # (or anything not listed) still gets one on that push.
+    paths-ignore:
+      - main.py
+      - requirements.txt
+      - pytest.ini
+      - src/**
+      - tests/**
+      - scripts/**
+      - docs/**
+      - "**.md"
+      - .github/workflows/windows.yml
+      - .github/workflows/linux.yml
+      - .github/workflows/debug-cleanup.yml
   workflow_dispatch:
 
 permissions:
