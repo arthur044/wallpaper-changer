@@ -47,7 +47,7 @@ jobs:
   # tests' result to start, only publish does (it needs both). One job
   # holding both took ~3.5 min, the tests ~0.5 min of it in front of the build.
   test:
-    runs-on: windows-latest
+    runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 20
     steps:
       # Actions pinned by commit: a moved tag must not reach the release job.
@@ -81,7 +81,7 @@ jobs:
           exit 1
 
   build:
-    runs-on: windows-latest
+    runs-on: blacksmith-4vcpu-windows-2025
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
