@@ -26,6 +26,7 @@ import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
 import io.github.arthur044.wallpaperchanger.widget.LyricsWidgets
 import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
 import io.github.arthur044.wallpaperchanger.bubble.LyricsBubbles
+import io.github.arthur044.wallpaperchanger.bubble.appInForeground
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
@@ -217,6 +218,7 @@ class AppContainer(app: Application) {
         playback = playback,
         settings = settings.settings,
         theme = pinnedTheme.theme,
+        appInForeground = app.appInForeground(),
         cache = syncedLyrics,
         // Saved only when the bubble is let go: a rare write.
         savePosition = { position ->
