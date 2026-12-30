@@ -15,6 +15,9 @@ DEFAULT_SCOPE = "user-read-currently-playing user-read-playback-state"
 BACKGROUND_STYLES = ("solid", "mesh", "blur")
 ART_FRAMES = ("none", "single", "double")
 TEXT_CARDS = ("none", "glass")
+# Quem aplica o wallpaper no Linux (só desktop). "auto": Omarchy, awww/swww,
+# hyprpaper, swaybg, o primeiro disponível. "swww" é o nome antigo do awww.
+WALLPAPER_BACKEND_CHOICES = ("auto", "omarchy", "awww", "swww", "hyprpaper", "swaybg")
 SHARE_FORMATS = ("story", "square")
 SHARE_STYLES = ("wallpaper", "custom")
 
@@ -79,6 +82,9 @@ class Settings:
     fallback_resolution: List[int] = field(default_factory=lambda: [1920, 1080])
     log_level: str = "INFO"
     sync_lock_screen: bool = False
+    # Linux: quem aplica o wallpaper (WALLPAPER_BACKEND_CHOICES). Uma escolha
+    # fixa vence até o Omarchy; lida uma vez, no start.
+    wallpaper_backend: str = "auto"
     # Widget de letra (só no desktop). Ligado pela janela de configurações; travado,
     # os cliques passam por ele; "sempre na frente" em vez de atrás das janelas.
     lyrics_widget_enabled: bool = False
@@ -143,6 +149,7 @@ _CHOICES = {
     "art_glow": (True, False),
     "art_frame": ART_FRAMES,
     "smooth_transition": (True, False),
+    "wallpaper_backend": WALLPAPER_BACKEND_CHOICES,
     "lyrics_widget_enabled": (True, False),
     "lyrics_widget_locked": (True, False),
     "lyrics_widget_on_top": (True, False),

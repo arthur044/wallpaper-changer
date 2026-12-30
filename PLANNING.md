@@ -82,12 +82,14 @@ Invariantes nas duas plataformas:
 ### 2.2 Desktop: componentes e threads
 
 As peças que dependem do sistema são escolhidas uma vez, pela plataforma, em
-`os_integration/desktop.py`: `MediaWatcher` (fonte local), `WALLPAPER_BACKENDS` (aplicação
+`os_integration/desktop.py`: `MediaWatcher` (fonte local), `wallpaper_backends(escolha)` (aplicação
 do wallpaper) e `tray_icon_factory` (ícone da bandeja). As duas versões de cada peça têm a
 mesma interface. O backend do wallpaper (`wallpaper_backend.py`, interface
 `WallpaperBackend`: `available`, `next_output_path`, `apply`, `pinned_paths`) é detectado uma
-vez, quando o `render_fn` é criado no start: o primeiro disponível da lista (`WindowsBackend`
-no Windows, `OmarchyBackend` no Linux). Sem nenhum, `NoBackend`: o render ainda desenha (a
+vez, quando o `render_fn` é criado no start: o primeiro disponível da lista. No Windows, só
+`WindowsBackend`. No Linux (`hyprland_wallpaper.linux_backends`), `wallpaper_backend`
+decide: `auto` tenta Omarchy, `awww`/`swww`, `hyprpaper` e `swaybg`, nessa ordem; uma escolha
+fixa é a única candidata e vence até o Omarchy (§2.8). Sem nenhum, `NoBackend`: o render ainda desenha (a
 cor do widget segue o álbum), num arquivo só, sobrescrito (`wallpaper_unapplied.png` no
 cache), e `apply` levanta `WallpaperUnavailable` (§2.1). O Omarchy criado depois do start só
 é visto ao reiniciar o app. O resto do Linux (resolução, tela bloqueada, instância
@@ -658,6 +660,17 @@ dependem de comandos e caminhos dele (§5.2). A escolha das peças está em §2.
    o que o link aponta (mesmo que outro programa o tenha posto) e os trocados há menos de
    2 s, que o shell ainda pode estar mostrando no fade.
 
+**Wallpaper no Hyprland sem Omarchy (`hyprland_wallpaper.py`):** um arquivo novo por troca na
+mesma pasta do Omarchy; ficam o atual, o anterior e o que o link do Omarchy aponta, se houver
+(`pinned_paths`). Falha da ferramenta levanta `WallpaperUnavailable` (§2.1); arquivo ausente,
+`OSError`.
+
+| Backend | Disponível quando | Troca |
+|---|---|---|
+| `awww` (ou `swww`, o nome antigo) | `WAYLAND_DISPLAY` e o binário no PATH (`awww` antes de `swww`) | `awww img <arquivo> --transition-type none`, ou `fade` com 0,4 s quando `smooth_transition`. Sem resposta, sobe `awww-daemon` (sessão própria: sobrevive ao app), espera até 2 s pelo `query` e tenta de novo. Sobe uma vez só; de novo, só depois de uma troca que funcionou (o daemon morreu depois) |
+| `hyprpaper` | `HYPRLAND_INSTANCE_SIGNATURE`, `hyprpaper` e `hyprctl` | `hyprctl hyprpaper preload`, `wallpaper "<monitor>,<arquivo>"` em cada monitor ativo (sem desativados e espelhos) e `unload unused`. O 0.8 não tem mais `preload`: a falha dele é ignorada. Sem resposta, sobe o `hyprpaper` e tenta de novo; de novo, só depois de uma troca que funcionou. Sem fade |
+| `swaybg` | `WAYLAND_DISPLAY` e `swaybg` | Um `swaybg -i <arquivo> -m fill` novo por troca; 0,3 s depois, se ele está vivo, o anterior recebe SIGTERM. O pid fica em `swaybg.pid` no `state_dir()`, então o `swaybg` deixado por uma execução anterior também para; só se `/proc/<pid>/cmdline` ainda for `swaybg`. Sem fade |
+
 Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o
 link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache`.
 Um nome novo por troca porque o shell mostra o fundo numa `Image` do QML com cache por
@@ -873,6 +886,7 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `text_card` | `none` \| `glass` | ambas | não (desenhado por faixa) |
 | `smooth_transition` | false | ambas (mecanismos diferentes; no Linux, a animação do `omarchy-shell`) | não |
 | `sync_lock_screen` | false | ambas (no Linux, sem efeito: §2.8) | não |
+| `wallpaper_backend` | `auto` \| `omarchy` \| `awww` \| `swww` (nome antigo do `awww`) \| `hyprpaper` \| `swaybg` | desktop (Linux; lida no start) | não |
 | `art_offset_y_pct` | 0.0 | Android | sim |
 | `paused`, `sync_enabled`, `onboarding_done`, `local_only` | false | Android | não |
 | `fallback_resolution`, `log_level` | `[1920,1080]`, `INFO` | desktop | — |
@@ -1187,8 +1201,9 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
     distribuição ou compositor: o wallpaper não é aplicado (`WallpaperUnavailable`: pasta do
     link ausente; loga uma vez e não esquece a faixa),
     a resolução cai em `fallback_resolution`, a checagem de bloqueio conta como desbloqueada e
-    o widget fica com a posição que o compositor der (sem regra do Hyprland). Não há camada
-    genérica (por exemplo, outro setter de wallpaper);
+    o widget fica com a posição que o compositor der (sem regra do Hyprland). No Hyprland sem
+    Omarchy, o wallpaper vai por `awww`/`swww`, `hyprpaper` ou `swaybg` (§2.8), ainda não
+    testados numa distro de verdade; o resto (bloqueio, widget, autostart) segue como acima;
   - **falha na checagem de bloqueio = desbloqueada.** Sem `omarchy-hyprland-session-locked`,
     com timeout, ou com saída 2 (por exemplo, o app iniciado sem
     `HYPRLAND_INSTANCE_SIGNATURE`), o Poller trata a sessão como desbloqueada e pode chamar a
