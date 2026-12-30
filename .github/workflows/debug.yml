@@ -40,11 +40,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
 
-      - name: Print version
-        run: ./gradlew -q :app:printVersion
-
-      - name: Test and lint
-        run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug
+      # One Gradle run, not two: each run configures the build again (~10 s on
+      # the runner, which the separate "Print version" step spent on its own).
+      - name: Print version, test and lint
+        run: ./gradlew :app:printVersion :core:test :app:testDebugUnitTest :app:lintDebug
 
       - name: Set up the shared debug key
         run: ci/write-signing.sh
