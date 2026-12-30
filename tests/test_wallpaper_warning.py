@@ -74,7 +74,7 @@ def test_notices_before_the_tray_wait_for_it():
 def test_on_linux_the_warning_points_at_the_hyprland_group(monkeypatch):
     monkeypatch.setattr(main.sys, "platform", "linux")
 
-    title, message = main._wallpaper_warning(None, "no wallpaper backend available on this system (tried: omarchy)")
+    title, message = main._wallpaper_warning("no wallpaper backend available on this system (tried: omarchy)")
 
     assert title == "Wallpaper not changed"
     assert "Hyprland group" in message and "tried: omarchy" in message

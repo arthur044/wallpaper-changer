@@ -168,7 +168,7 @@ class _Notices:
             target(*pending)
 
 
-def _wallpaper_warning(backend, why: str) -> tuple:
+def _wallpaper_warning(why: str) -> tuple:
     """Once per run, when the system takes no wallpaper (plan decision 6)."""
     if sys.platform == "win32":
         return ("Wallpaper not changed", f"Windows did not take the wallpaper ({why[:150]}). The next track tries again.")
@@ -228,7 +228,7 @@ def _run_app(settings) -> int:
         smtc_watcher=smtc_watcher,
         is_locked_fn=is_workstation_locked,
         track_index=TrackAlbumStore(track_index_file()),
-        on_wallpaper_unavailable=lambda why: notices.send(*_wallpaper_warning(backend, why)),
+        on_wallpaper_unavailable=lambda why: notices.send(*_wallpaper_warning(why)),
     )
 
     share = ShareService(poller.on_screen, settings, art_cache, art_lock)
