@@ -50,6 +50,13 @@
     <string name="main_media_session_hint">Uses Spotify\'s own session on this phone, so the wallpaper changes as the song does instead of up to a poll later, and asks Spotify far less often. Needs notification access, and only sees what plays on this phone: on another device it falls back to checking Spotify.</string>
     <string name="main_media_session_grant">Grant notification access</string>
     <string name="main_local_only">No ongoing notification</string>
+    <string name="main_lyrics_bubble">Lyrics bubble</string>
+    <string name="main_lyrics_bubble_hint">A small bubble over any app with the line being sung, while the music plays. Drag it to a side; tap it to open the app; drag it onto the ✕ to hide it until the next song. Needs \"Display over other apps\".</string>
+    <string name="main_lyrics_bubble_needs_instant">The bubble follows the lyrics through Spotify on this phone: turn on \"React instantly\" above.</string>
+    <string name="main_lyrics_bubble_size">Size</string>
+    <string name="main_lyrics_bubble_small">Small</string>
+    <string name="main_lyrics_bubble_medium">Medium</string>
+    <string name="main_lyrics_bubble_large">Large</string>
     <string name="main_local_only_hint">Drops the permanent notification and the background service: the wallpaper then follows only what plays on this phone, and stops following music played on other devices.</string>
     <string name="main_debug_tools">Debug tools</string>
     <string name="value_percent" translatable="false">%1$d%%</string>
@@ -188,4 +195,8 @@
     <string name="lyrics_widget_unavailable">Lyrics unavailable right now</string>
     <string name="lyrics_widget_break">♪</string>
     <string name="lyrics_bubble_close">Close the lyrics bubble</string>
+    <string name="lyrics_bubble_action_hide">Hide bubble</string>
+    <string name="lyrics_bubble_channel_name">Lyrics bubble</string>
+    <string name="lyrics_bubble_channel_description">Shown while the lyrics bubble is up without the sync notification, so it can be hidden.</string>
+    <string name="lyrics_bubble_notification_title">Lyrics bubble on screen</string>
 </resources>

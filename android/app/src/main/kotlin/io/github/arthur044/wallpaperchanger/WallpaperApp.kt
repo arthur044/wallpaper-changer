@@ -60,6 +60,7 @@ import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 class WallpaperApp : Application() {
     lateinit var container: AppContainer
@@ -206,8 +207,9 @@ class AppContainer(app: Application) {
     )
 
     /**
-     * The floating lyrics bubble (Android only): the line being sung over any
-     * app. Same inputs and lyrics cache as the widget; no Spotify Web API call.
+     * The floating lyrics bubble (Android only, lyrics_bubble): the line being
+     * sung over any app. Same inputs and lyrics cache as the widget; no Spotify
+     * Web API call.
      */
     val lyricsBubbles = LyricsBubbles(
         context = app,
@@ -216,6 +218,13 @@ class AppContainer(app: Application) {
         settings = settings.settings,
         theme = pinnedTheme.theme,
         cache = syncedLyrics,
+        // Saved only when the bubble is let go: a rare write.
+        savePosition = { position ->
+            // Three decimals: a thousandth of the screen is below a pixel, and the file stays readable.
+            val y = (position.yFraction * 1000).roundToInt() / 1000.0
+            settings.update { it.copy(lyricsBubbleSide = position.side, lyricsBubbleY = y) }
+        },
+        scope = appScope,
     )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */

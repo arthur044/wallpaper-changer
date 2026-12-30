@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.activity.compose.BackHandler
@@ -114,8 +115,10 @@ fun MainScreen(
     // Both are granted or picked outside the app, so re-read them every time the screen comes back.
     var notificationAccess by remember { mutableStateOf(context.notificationAccessGranted()) }
     var liveWallpaperActive by remember { mutableStateOf(container.liveWallpaperStatus.isActive()) }
+    var overlayPermission by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
     LifecycleResumeEffect(Unit) {
         notificationAccess = context.notificationAccessGranted()
+        overlayPermission = android.provider.Settings.canDrawOverlays(context)
         liveWallpaperActive = container.liveWallpaperStatus.isActive()
         onPauseOrDispose { }
     }
@@ -183,6 +186,7 @@ fun MainScreen(
             settings = current,
             art = art,
             notificationAccess = notificationAccess,
+            overlayPermission = overlayPermission,
             liveWallpaperActive = liveWallpaperActive,
             showDebugTools = BuildConfig.DEBUG,
             update = update,
@@ -228,6 +232,16 @@ fun MainScreen(
                     Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
+            },
+            onLyricsBubbleChange = { on ->
+                // Saved on either way: back from the system page with it granted, the bubble just appears.
+                scope.launch { container.settings.update { it.copy(lyricsBubble = on) } }
+                if (on && !overlayPermission) {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
             },
             onSmoothTransitionChange = { on ->
                 scope.launch {

@@ -1,10 +1,7 @@
 package io.github.arthur044.wallpaperchanger.debug
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +35,6 @@ import io.github.arthur044.wallpaperchanger.AppContainer
 import io.github.arthur044.wallpaperchanger.auth.AuthStatus
 import io.github.arthur044.wallpaperchanger.auth.LoginResult
 import io.github.arthur044.wallpaperchanger.auth.SpotifyAuth
-import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import io.github.arthur044.wallpaperchanger.core.spotify.SpotifyApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -170,24 +166,6 @@ fun AuthDebugScreen(container: AppContainer, modifier: Modifier = Modifier, onOp
             }
             OutlinedButton(onClick = { container.syncEngine.syncNow() }) { Text("Sincronizar agora") }
             OutlinedButton(onClick = onOpenSpike) { Text("Medir MediaSession") }
-        }
-
-        // Internal switch for the floating lyrics bubble, until it has a setting.
-        val bubbleOn by container.lyricsBubbles.enabled.collectAsState()
-        Text("Balão de letra (interno)", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = bubbleOn, onCheckedChange = { container.lyricsBubbles.setEnabled(it) })
-                Text("  Mostrar balão")
-            }
-            OutlinedButton(onClick = {
-                context.startActivity(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
-                )
-            }) { Text("Permitir sobreposição") }
-            LyricsBubbleSize.entries.forEach { size ->
-                OutlinedButton(onClick = { container.lyricsBubbles.setSize(size) }) { Text(size.key) }
-            }
         }
 
         log.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }

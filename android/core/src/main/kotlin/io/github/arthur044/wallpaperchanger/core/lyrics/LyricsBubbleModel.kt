@@ -1,6 +1,8 @@
 package io.github.arthur044.wallpaperchanger.core.lyrics
 
 import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
 /**
@@ -9,20 +11,19 @@ import kotlin.math.roundToInt
  */
 
 /**
- * Preset bubble sizes, chosen in the app: the larger, the more of the current
- * line fits. [key] is the config value.
+ * Preset bubble sizes, chosen in the app (lyrics_bubble_size): the larger, the
+ * more of the current line fits. [widthDp] is the most it grows to; a short
+ * line makes it narrower.
  */
-enum class LyricsBubbleSize(val key: String, val widthDp: Int, val maxLines: Int, val textSp: Float) {
-    SMALL("small", widthDp = 160, maxLines = 1, textSp = 13f),
-    MEDIUM("medium", widthDp = 220, maxLines = 2, textSp = 14f),
-    LARGE("large", widthDp = 280, maxLines = 3, textSp = 15f),
+@Serializable
+enum class LyricsBubbleSize(val widthDp: Int, val maxLines: Int, val textSp: Float) {
+    @SerialName("small") SMALL(widthDp = 160, maxLines = 1, textSp = 13f),
+    @SerialName("medium") MEDIUM(widthDp = 220, maxLines = 2, textSp = 14f),
+    @SerialName("large") LARGE(widthDp = 280, maxLines = 3, textSp = 15f),
     ;
 
     companion object {
         val DEFAULT = MEDIUM
-
-        /** The size saved as [key]; an unknown or missing value is [DEFAULT]. */
-        fun of(key: String?): LyricsBubbleSize = entries.firstOrNull { it.key == key } ?: DEFAULT
     }
 }
 
@@ -38,6 +39,13 @@ fun lyricsBubbleAllowed(enabled: Boolean, syncEnabled: Boolean, canDrawOverlays:
     enabled && syncEnabled && canDrawOverlays && interactive
 
 /**
+ * The track the bubble stays hidden for, now that [track] is on screen: the
+ * user hid it (the close target, or "Hide" in the notification) for
+ * [hiddenFor], until the next track. Null once another track (or none) comes.
+ */
+fun bubbleHiddenFor(hiddenFor: String?, track: String?): String? = hiddenFor?.takeIf { it == track }
+
+/**
  * What the bubble shows for the widget's [frame]: only the current line, and
  * only while [timeline] is playing. Anything else (paused, no lyrics, no
  * access, loading) hides it: null.
@@ -48,7 +56,11 @@ fun lyricsBubbleLine(frame: LyricsWidgetFrame, timeline: PlaybackTimeline?): Lyr
     return LyricsBubbleLine(view.current?.takeIf { it.isNotEmpty() })
 }
 
-enum class BubbleSide { LEFT, RIGHT }
+@Serializable
+enum class BubbleSide {
+    @SerialName("left") LEFT,
+    @SerialName("right") RIGHT,
+}
 
 /**
  * Where the bubble rests: against one side, its top at [yFraction] of the

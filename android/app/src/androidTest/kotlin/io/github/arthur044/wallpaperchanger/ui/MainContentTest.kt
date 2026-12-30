@@ -19,6 +19,7 @@ import io.github.arthur044.wallpaperchanger.core.config.Settings
 import io.github.arthur044.wallpaperchanger.core.config.NotificationTint
 import io.github.arthur044.wallpaperchanger.core.config.TextCard
 import io.github.arthur044.wallpaperchanger.core.config.WidgetBackground
+import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import io.github.arthur044.wallpaperchanger.core.render.Rgb
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import org.junit.Assert.assertEquals
@@ -374,6 +375,45 @@ class MainContentTest {
         rule.onNodeWithTag(TAG_LOCAL_ONLY).performScrollTo().performClick()
 
         assertEquals(true, localOnly)
+    }
+
+    @Test
+    fun turningTheLyricsBubbleOnAsksTheScreen() {
+        var bubble: Boolean? = null
+        show(state(), MainCallbacks(onLyricsBubbleChange = { bubble = it }))
+
+        rule.onNodeWithTag(TAG_LYRICS_BUBBLE).performScrollTo().performClick()
+
+        assertEquals(true, bubble)
+    }
+
+    @Test
+    fun withoutTheOverlayPermissionTheBubbleShowsOffAndOffersNoSize() {
+        show(state(settings = Settings(lyricsBubble = true)).copy(overlayPermission = false))
+        rule.onNodeWithTag(TAG_LYRICS_BUBBLE).performScrollTo()
+        rule.onNodeWithTag("${TAG_LYRICS_BUBBLE_SIZE}_0").assertDoesNotExist()
+    }
+
+    @Test
+    fun theBubbleSizeIsSavedWithoutRedrawingTheWallpaper() {
+        var saved: Settings? = null
+        var redrawn = false
+        show(
+            state(settings = Settings(lyricsBubble = true, useMediaSession = true)).copy(overlayPermission = true, notificationAccess = true),
+            MainCallbacks(onSettingsChange = { saved = it(Settings()) }, onLookChange = { redrawn = true }),
+        )
+
+        rule.onNodeWithTag("${TAG_LYRICS_BUBBLE_SIZE}_2").performScrollTo().performClick()
+
+        assertEquals(LyricsBubbleSize.LARGE, saved?.lyricsBubbleSize)
+        assertTrue(!redrawn)
+        rule.onNodeWithTag(TAG_LYRICS_BUBBLE_NEEDS_INSTANT).assertDoesNotExist()
+    }
+
+    @Test
+    fun theBubbleSaysItNeedsInstantWithoutIt() {
+        show(state(settings = Settings(lyricsBubble = true, useMediaSession = false)).copy(overlayPermission = true))
+        rule.onNodeWithTag(TAG_LYRICS_BUBBLE_NEEDS_INSTANT).performScrollTo()
     }
 
     @Test

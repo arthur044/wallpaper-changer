@@ -51,11 +51,11 @@ class LyricsBubbleModelTest {
     }
 
     @Test
-    fun `sizes read from config, unknown falls back to medium`() {
-        assertEquals(LyricsBubbleSize.SMALL, LyricsBubbleSize.of("small"))
-        assertEquals(LyricsBubbleSize.LARGE, LyricsBubbleSize.of("large"))
-        assertEquals(LyricsBubbleSize.MEDIUM, LyricsBubbleSize.of("huge"))
-        assertEquals(LyricsBubbleSize.MEDIUM, LyricsBubbleSize.of(null))
+    fun `hidden for one track, it comes back on the next`() {
+        assertEquals("a::one", bubbleHiddenFor("a::one", "a::one"))
+        assertNull(bubbleHiddenFor("a::one", "a::two"))
+        assertNull(bubbleHiddenFor("a::one", null))
+        assertNull(bubbleHiddenFor(null, "a::one"))
     }
 
     @Test

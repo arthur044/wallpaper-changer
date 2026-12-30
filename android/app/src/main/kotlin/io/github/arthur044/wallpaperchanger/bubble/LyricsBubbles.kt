@@ -7,11 +7,12 @@ import android.provider.Settings as SystemSettings
 import io.github.arthur044.wallpaperchanger.MainActivity
 import io.github.arthur044.wallpaperchanger.core.NowPlaying
 import io.github.arthur044.wallpaperchanger.core.config.Settings
+import io.github.arthur044.wallpaperchanger.core.lyrics.BubblePosition
 import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleLine
-import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsQuery
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsState
+import io.github.arthur044.wallpaperchanger.core.lyrics.bubbleHiddenFor
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsBubbleAllowed
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsBubbleLine
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsWidgetFrame
@@ -23,6 +24,7 @@ import io.github.arthur044.wallpaperchanger.core.theme.PinnedTheme
 import io.github.arthur044.wallpaperchanger.core.trackKey
 import io.github.arthur044.wallpaperchanger.media.notificationAccessGranted
 import io.github.arthur044.wallpaperchanger.sync.unlockedFlow
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -33,16 +35,20 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The floating lyrics bubble (Android only): the line being sung, over any
- * app, while the music plays and someone is using the phone. It follows the
- * same inputs as the lyrics widget and shares its lyrics cache, so a track is
- * looked up on LRCLIB once for both; it never calls the Spotify Web API.
+ * The floating lyrics bubble (Android only, lyrics_bubble): the line being
+ * sung, over any app, while the music plays and someone is using the phone.
+ * It follows the same inputs as the lyrics widget and shares its lyrics
+ * cache, so a track is looked up on LRCLIB once for both; it never calls the
+ * Spotify Web API.
  *
  * It lives in the container, not in SyncService (stopped in local mode) nor
- * in SyncController: it only reacts to whether syncing is on.
+ * in SyncController: it only reacts to whether syncing is on. Hidden by the
+ * user (close target, or "Hide" in a notification), it stays hidden until the
+ * next track.
  */
 class LyricsBubbles(
     private val context: Context,
@@ -51,32 +57,28 @@ class LyricsBubbles(
     private val settings: Flow<Settings>,
     private val theme: StateFlow<PinnedTheme?>,
     private val cache: SyncedLyricsCache,
+    private val savePosition: suspend (BubblePosition) -> Unit,
+    private val scope: CoroutineScope,
 ) {
-    // Internal switch until the setting exists (turned on from the debug screen).
-    private val _enabled = MutableStateFlow(false)
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
-
     private val canDrawOverlays = MutableStateFlow(SystemSettings.canDrawOverlays(context))
 
-    // Read again on every change; no setting holds it yet.
-    private val size = MutableStateFlow(LyricsBubbleSize.DEFAULT)
+    // The track the user hid the bubble for; null when not hidden.
+    private val hiddenFor = MutableStateFlow<String?>(null)
+
+    private val _shown = MutableStateFlow(false)
+
+    /** Whether the bubble is on screen now: the sync notification offers "Hide" only then. */
+    val shown: StateFlow<Boolean> = _shown.asStateFlow()
+
+    private val notification = LyricsBubbleNotification(context)
 
     private val bubble by lazy {
         LyricsBubble(
             context,
             onTap = ::openApp,
-            onClose = { _enabled.value = false },
-            onMoved = {},
+            onClose = ::hideUntilNextTrack,
+            onMoved = { position -> scope.launch { savePosition(position) } },
         )
-    }
-
-    fun setEnabled(on: Boolean) {
-        recheckPermission()
-        _enabled.value = on
-    }
-
-    fun setSize(value: LyricsBubbleSize) {
-        size.value = value
     }
 
     /** The overlay permission can be granted or revoked while the app runs: read it again (on resume). */
@@ -84,28 +86,43 @@ class LyricsBubbles(
         canDrawOverlays.value = SystemSettings.canDrawOverlays(context)
     }
 
+    /** Hides the bubble until another track is on screen. */
+    fun hideUntilNextTrack() {
+        hiddenFor.value = onScreen.value?.let { trackKey(it.artistName, it.trackName) }
+    }
+
+    private data class Look(val settings: Settings, val theme: PinnedTheme?)
+
     private data class Inputs(
         val interactive: Boolean,
-        val enabled: Boolean,
         val canDraw: Boolean,
-        val syncEnabled: Boolean,
-        val useMediaSession: Boolean,
+        val hiddenFor: String?,
+        val look: Look,
         val track: NowPlaying?,
         val timeline: PlaybackTimeline?,
-        val theme: PinnedTheme?,
-        val size: LyricsBubbleSize,
-    )
+    ) {
+        val settings get() = look.settings
+    }
 
     /** Follows the inputs for as long as the process lives. Never returns. */
     suspend fun follow() {
         var wasInteractive = false
-        val sync = settings.map { it.syncEnabled to it.useMediaSession }.distinctUntilChanged()
-        val gate = combine(context.unlockedFlow(), _enabled, canDrawOverlays, sync) { interactive, on, canDraw, s ->
-            listOf(interactive, on, canDraw, s.first, s.second)
-        }
-        val look = combine(theme, size) { t, s -> t to s }
-        combine(gate, onScreen, playback, look) { g, track, timeline, (t, s) ->
-            Inputs(g[0], g[1], g[2], g[3], g[4], track, timeline, t, s)
+        val bubbleSettings = settings.map {
+            // Only what the bubble reads: a change elsewhere does not redraw it.
+            Settings(
+                syncEnabled = it.syncEnabled,
+                useMediaSession = it.useMediaSession,
+                localOnly = it.localOnly,
+                lyricsBubble = it.lyricsBubble,
+                lyricsBubbleSize = it.lyricsBubbleSize,
+                lyricsBubbleSide = it.lyricsBubbleSide,
+                lyricsBubbleY = it.lyricsBubbleY,
+            )
+        }.distinctUntilChanged()
+        val look = combine(bubbleSettings, theme, ::Look)
+        val gate = combine(context.unlockedFlow(), canDrawOverlays, hiddenFor) { interactive, canDraw, hidden -> Triple(interactive, canDraw, hidden) }
+        combine(gate, look, onScreen, playback) { (interactive, canDraw, hidden), l, track, timeline ->
+            Inputs(interactive, canDraw, hidden, l, track, timeline)
         }.collectLatest { inputs ->
             // The permission may have changed while the phone was locked.
             if (inputs.interactive && !wasInteractive) {
@@ -113,19 +130,23 @@ class LyricsBubbles(
                 cache.allowRetry()
             }
             wasInteractive = inputs.interactive
-            if (!lyricsBubbleAllowed(inputs.enabled, inputs.syncEnabled, inputs.canDraw, inputs.interactive)) {
+            val key = inputs.track?.let { trackKey(it.artistName, it.trackName) }
+            // Hidden until the next track: another track clears it (and comes back through here).
+            val hidden = bubbleHiddenFor(inputs.hiddenFor, key)
+            if (hidden != inputs.hiddenFor) hiddenFor.value = hidden
+            val s = inputs.settings
+            if (hidden != null || !lyricsBubbleAllowed(s.lyricsBubble, s.syncEnabled, inputs.canDraw, inputs.interactive)) {
                 draw(null, inputs)
                 return@collectLatest
             }
-            show(inputs)
+            show(inputs, key)
         }
     }
 
-    private suspend fun show(inputs: Inputs) {
-        val access = inputs.useMediaSession && context.notificationAccessGranted()
+    private suspend fun show(inputs: Inputs, key: String?) {
+        val access = inputs.settings.useMediaSession && context.notificationAccessGranted()
         val track = inputs.track
         val timeline = inputs.timeline
-        val key = track?.let { trackKey(it.artistName, it.trackName) }
         val same = track != null && timeline?.let { sameTrack(track.artistName, track.trackName, it.trackKey) } == true
         var lyrics = key?.let(cache::state)
         // Paused, the bubble is hidden anyway: no lookup until the music plays.
@@ -144,12 +165,17 @@ class LyricsBubbles(
     private suspend fun draw(line: LyricsBubbleLine?, inputs: Inputs) = withContext(Dispatchers.Main.immediate) {
         if (line == null) {
             bubble.hide()
-            return@withContext
+        } else {
+            val background = inputs.look.theme?.dominant?.argb ?: NEUTRAL_BACKGROUND
+            val text = inputs.look.theme?.dominant?.let(::textColorFor)?.argb ?: LIGHT_TEXT.argb
+            // Read from the settings when it comes up; once up, it keeps where the finger left it.
+            if (!bubble.isShown) bubble.position = inputs.settings.lyricsBubblePosition
+            // Refused (permission revoked): stop trying until it is granted again.
+            if (!bubble.show(line.text, inputs.settings.lyricsBubbleSize, background, text)) canDrawOverlays.value = false
         }
-        val background = inputs.theme?.dominant?.argb ?: NEUTRAL_BACKGROUND
-        val text = inputs.theme?.dominant?.let(::textColorFor)?.argb ?: LIGHT_TEXT.argb
-        // Refused (permission revoked): stop trying until it is granted again.
-        if (!bubble.show(line.text, inputs.size, background, text)) canDrawOverlays.value = false
+        _shown.value = bubble.isShown
+        // With the sync service, its notification carries "Hide"; in local mode there is none, so the bubble posts its own.
+        notification.update(bubble.isShown && inputs.settings.localOnly)
     }
 
     private fun openApp() {

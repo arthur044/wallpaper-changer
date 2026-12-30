@@ -42,6 +42,7 @@ import io.github.arthur044.wallpaperchanger.core.config.ArtFrame
 import io.github.arthur044.wallpaperchanger.core.config.BackgroundStyle
 import io.github.arthur044.wallpaperchanger.core.config.Settings
 import io.github.arthur044.wallpaperchanger.core.config.TextCard
+import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import io.github.arthur044.wallpaperchanger.core.update.UpdateState
 import io.github.arthur044.wallpaperchanger.sync.describe
@@ -55,6 +56,8 @@ data class MainUiState(
     val art: ImageBitmap? = null,
     /** Whether the user granted notification access, which "react instantly" needs. */
     val notificationAccess: Boolean = false,
+    /** Whether "Display over other apps" is granted, which the lyrics bubble needs. */
+    val overlayPermission: Boolean = false,
     /** Whether the home screen shows this app's live wallpaper, which the smooth transition needs. */
     val liveWallpaperActive: Boolean = false,
     /** Debug builds only: the link to the debug and spike screens. */
@@ -87,6 +90,8 @@ class MainCallbacks(
     val onInstantChange: (Boolean) -> Unit = {},
     val onLocalOnlyChange: (Boolean) -> Unit = {},
     val onGrantNotificationAccess: () -> Unit = {},
+    /** Turning it on without "Display over other apps" opens that system page first. */
+    val onLyricsBubbleChange: (Boolean) -> Unit = {},
     /** Saved and redrawn like a look change; turning it on also opens the live wallpaper picker. */
     val onSmoothTransitionChange: (Boolean) -> Unit = {},
     val onPickLiveWallpaper: () -> Unit = {},
@@ -118,6 +123,7 @@ fun MainContent(state: MainUiState, callbacks: MainCallbacks, modifier: Modifier
             PinnedThemeSection(state, callbacks)
             LookSection(state, callbacks)
             InstantSection(state, callbacks)
+            LyricsBubbleSection(state, callbacks)
             AdvancedSection(state.settings, callbacks.onSettingsChange)
             state.update?.let { UpdateSection(it, callbacks.update, state.updateConfirmationPending) }
             // Kept in the code, but only reachable from a debug build.
@@ -373,6 +379,46 @@ private fun InstantSection(state: MainUiState, callbacks: MainCallbacks) {
 }
 
 @Composable
+private fun LyricsBubbleSection(state: MainUiState, callbacks: MainCallbacks) {
+    val on = state.settings.lyricsBubble && state.overlayPermission
+    Section(stringResource(R.string.main_lyrics_bubble)) {
+        SwitchRow(
+            label = stringResource(R.string.main_lyrics_bubble),
+            checked = on,
+            onCheckedChange = callbacks.onLyricsBubbleChange,
+            modifier = Modifier.testTag(TAG_LYRICS_BUBBLE),
+        )
+        Text(
+            stringResource(R.string.main_lyrics_bubble_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // It follows the line through the phone's own Spotify session.
+        if (on && !(state.settings.useMediaSession && state.notificationAccess)) {
+            Text(
+                stringResource(R.string.main_lyrics_bubble_needs_instant),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(TAG_LYRICS_BUBBLE_NEEDS_INSTANT),
+            )
+        }
+        if (on) {
+            ChoiceRow(
+                label = stringResource(R.string.main_lyrics_bubble_size),
+                options = listOf(
+                    LyricsBubbleSize.SMALL to stringResource(R.string.main_lyrics_bubble_small),
+                    LyricsBubbleSize.MEDIUM to stringResource(R.string.main_lyrics_bubble_medium),
+                    LyricsBubbleSize.LARGE to stringResource(R.string.main_lyrics_bubble_large),
+                ),
+                selected = state.settings.lyricsBubbleSize,
+                onSelect = { size -> callbacks.onSettingsChange { it.copy(lyricsBubbleSize = size) } },
+                tagPrefix = TAG_LYRICS_BUBBLE_SIZE,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider()
@@ -410,3 +456,6 @@ internal const val TAG_POLL = "pollInterval"
 internal const val TAG_MEDIA_SESSION = "mediaSession"
 internal const val TAG_GRANT_ACCESS = "grantAccess"
 internal const val TAG_LOCAL_ONLY = "localOnly"
+internal const val TAG_LYRICS_BUBBLE = "lyricsBubble"
+internal const val TAG_LYRICS_BUBBLE_SIZE = "lyricsBubbleSize"
+internal const val TAG_LYRICS_BUBBLE_NEEDS_INSTANT = "lyricsBubbleNeedsInstant"

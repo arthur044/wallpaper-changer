@@ -108,6 +108,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- "Hide" on the lyrics bubble's notification and the sync notification;
+             only our own PendingIntent reaches it. -->
+        <receiver
+            android:name=".bubble.LyricsBubbleHideReceiver"
+            android:exported="false" />
+
         <!-- The pinned theme widget. Exported because the launcher binds it
              through APPWIDGET_UPDATE (sent by the system only). -->
         <receiver

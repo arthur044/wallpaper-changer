@@ -23,6 +23,8 @@ class SettingsTest {
         // Opt-in: needs notification access, which onboarding treats as optional.
         assertFalse(s.useMediaSession)
         assertEquals(0.0, s.artOffsetYPct)
+        // Opt-in: needs "Display over other apps".
+        assertFalse(s.lyricsBubble)
 
         // Background styles default to the original look.
         assertEquals(BackgroundStyle.SOLID, s.backgroundStyle)

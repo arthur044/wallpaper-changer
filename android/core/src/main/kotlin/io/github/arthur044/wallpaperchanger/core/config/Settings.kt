@@ -1,5 +1,8 @@
 package io.github.arthur044.wallpaperchanger.core.config
 
+import io.github.arthur044.wallpaperchanger.core.lyrics.BubblePosition
+import io.github.arthur044.wallpaperchanger.core.lyrics.BubbleSide
+import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.time.Duration
@@ -73,7 +76,18 @@ data class Settings(
     // Android only: whether the pinned theme tints the sync notification. Off
     // keeps the notification as it was; not a drawing setting.
     @SerialName("notification_tint") val notificationTint: NotificationTint = NotificationTint.OFF,
+    // Android only: the floating lyrics bubble over other apps (needs "Display
+    // over other apps"), the Android counterpart of the desktop's floating
+    // lyrics widget. Its size, and where it was left: the side and its top as
+    // a fraction (0..1) of the height it can move in, so it lands in the same
+    // place after a rotation. Not drawing settings.
+    @SerialName("lyrics_bubble") val lyricsBubble: Boolean = false,
+    @SerialName("lyrics_bubble_size") val lyricsBubbleSize: LyricsBubbleSize = LyricsBubbleSize.MEDIUM,
+    @SerialName("lyrics_bubble_side") val lyricsBubbleSide: BubbleSide = BubbleSide.RIGHT,
+    @SerialName("lyrics_bubble_y") val lyricsBubbleY: Double = DEFAULT_LYRICS_BUBBLE_Y,
 ) {
+    val lyricsBubblePosition: BubblePosition get() = BubblePosition(lyricsBubbleSide, lyricsBubbleY.toFloat())
+
     val webApiPollInterval: Duration get() = webApiPollIntervalSeconds.seconds
 
     /** Clamps each out-of-range value on its own, keeping the rest intact. */
@@ -87,6 +101,7 @@ data class Settings(
         blurStrength = blurStrength.coerceIn(BLUR_STRENGTH_RANGE),
         shareBlurStrength = shareBlurStrength.coerceIn(BLUR_STRENGTH_RANGE),
         shareCornerRadius = shareCornerRadius.coerceIn(SHARE_CORNER_RADIUS_RANGE),
+        lyricsBubbleY = lyricsBubbleY.clampOr(0.0..1.0, DEFAULTS.lyricsBubbleY),
     )
 
     companion object {
@@ -101,6 +116,7 @@ data class Settings(
         val SHARE_CORNER_RADIUS_RANGE = 0..120
         const val DEFAULT_SHARE_BLUR_STRENGTH = 40
         const val DEFAULT_SHARE_CORNER_RADIUS = 24
+        const val DEFAULT_LYRICS_BUBBLE_Y = 0.3
 
         private val DEFAULTS = Settings()
     }

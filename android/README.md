@@ -62,6 +62,19 @@ do tema fixado. Precisa de "Reagir na hora" e do acesso a notificações, porque
 música vem da sessão do Spotify neste celular. A letra sincronizada vem do LRCLIB, uma busca
 por faixa, só com a tela ligada e o widget na tela inicial, e fica apenas em memória.
 
+**Balão de letra** (`lyrics_bubble`, desligado por padrão; no Android, o widget de letra
+flutuante, par do widget Qt do desktop) — um balão pequeno por cima de qualquer app, com a
+linha que está sendo cantada, nas cores do tema fixado. Aparece só com a música tocando e o
+celular desbloqueado. Arraste para encostar num lado; tocar abre o app; arrastar até o ✕,
+ou "Ocultar balão" na notificação, esconde até a próxima música. O tamanho (Pequeno, Médio,
+Grande) é o limite de largura e de linhas; a posição (lado e altura) é salva ao soltar.
+Precisa de "Reagir na hora" e da permissão **Sobrepor a outros apps**
+(`SYSTEM_ALERT_WINDOW`), que o próprio interruptor pede. Essa permissão é restrita na Play
+Store, mas o app é distribuído pelo GitHub Releases. No modo local, sem a notificação do
+sync, o balão mostra uma notificação silenciosa própria enquanto está na tela, só para
+oferecer "Ocultar balão". Usa a mesma letra do widget (uma busca no LRCLIB por faixa,
+dividida entre os dois) e nenhuma chamada à API do Spotify.
+
 **Cor do fundo:** porte fiel do ColorThief do desktop (`core/render/ColorThief.kt`), para
 a mesma capa dar a mesma cor nas duas plataformas. Não troque por outro algoritmo sem
 comparar com valores gerados pelo código do desktop.
@@ -213,7 +226,7 @@ builds de debug** (`BuildConfig.DEBUG`), pelo link no fim da tela principal.
 - O backup automático do Android está desligado.
 - O app fala só com `accounts.spotify.com`, `api.spotify.com`, o CDN de capas, `lrclib.net`
   (título, artista, álbum e duração da faixa, só com a tela principal aberta ou, para o
-  widget de letra, com a tela ligada e o widget na tela inicial) e
+  widget de letra e o balão de letra, com a tela ligada e um deles em uso) e
   `api.github.com`/GitHub Releases (só ao verificar ou baixar uma atualização).
 - O tema fixado (capa e cores) fica em `files/pinned_theme` até ser limpo.
 - A letra nunca é gravada no aparelho. A imagem compartilhada fica em `cache/share` até o
