@@ -57,7 +57,7 @@ def test_lua_file_runs_the_daemon_then_the_app_at_start(tmp_path):
     text = own_file_text(config, startup_commands(APP, "awww-daemon"))
 
     assert 'hl.on("hyprland.start", function()' in text
-    assert text.index('hl.exec_cmd("awww-daemon")') < text.index("main.py")
+    assert text.index('hl.exec_cmd("awww-daemon")') < text.index('hl.exec_cmd("/home/u')
     assert 'hl.exec_cmd("/home/u/wallpaper/.venv/bin/python /home/u/wallpaper/main.py")' in text
 
 
@@ -180,15 +180,41 @@ def test_on_start_a_deleted_file_is_written_back_while_the_line_is_there(tmp_pat
     integrate(config, startup_commands(APP, None), now=lambda: 1)
     config.own.unlink()
 
-    refresh_on_start(config, startup_commands(APP, "hyprpaper"))
+    refresh_on_start(config, "hyprpaper", lambda: APP)
 
     assert "exec-once = hyprpaper" in config.own.read_text()
+
+
+@pytest.mark.parametrize("kind", ["lua", "conf"])
+def test_a_copy_started_from_elsewhere_does_not_take_over_the_login(tmp_path, kind):
+    # e.g. `.venv/bin/python main.py` from a worktree: once that worktree is
+    # removed, a login exec pointing at it would start nothing.
+    config = _config(tmp_path, kind)
+    integrate(config, startup_commands(APP, "awww-daemon"), now=lambda: 1)
+    worktree = ["/home/u/wallpaper-x/.venv/bin/python", "/home/u/wallpaper-x/main.py"]
+
+    refresh_on_start(config, "hyprpaper", lambda: worktree)
+
+    text = config.own.read_text()
+    assert "/home/u/wallpaper/main.py" in text and "wallpaper-x" not in text
+    assert "hyprpaper" in text and "awww-daemon" not in text, "the daemon follows the backend in use"
+    assert hyprland_config.saved_app_command(config) == APP
+
+
+def test_an_explicit_set_up_points_the_login_at_the_running_copy(tmp_path):
+    config = _config(tmp_path, "lua")
+    integrate(config, startup_commands(APP, None), now=lambda: 1)
+    other = ["/opt/new/python", "/opt/new/main.py"]
+
+    integrate(config, startup_commands(other, None), now=lambda: 2)
+
+    assert hyprland_config.saved_app_command(config) == other
 
 
 def test_on_start_without_the_line_nothing_is_written(tmp_path):
     config = _config(tmp_path, "lua")
 
-    refresh_on_start(config, startup_commands(APP, None))
+    refresh_on_start(config, None, lambda: APP)
 
     assert not config.own.exists()
 

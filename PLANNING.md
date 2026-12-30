@@ -727,8 +727,11 @@ depois o app (o mesmo comando do autostart, com aspas de shell):
   link (gerenciador de dotfiles) continua link: a escrita vai para o arquivo apontado.
 - "Remove integration" tira o marcador e a linha (outra cópia antes) e só então apaga o arquivo
   do app: o `source =` do hyprlang nunca aponta para um arquivo ausente.
-- No start, com a linha presente, o arquivo do app é reescrito (backend ou caminho podem ter
-  mudado; um arquivo apagado à mão quebraria o `source =`). Sem a linha, nada é tocado.
+- No start, com a linha presente, o arquivo do app é reescrito para o daemon seguir o backend
+  em uso. O comando do app continua o do "Set up" (guardado num comentário do arquivo): uma
+  cópia rodando de outro lugar (um worktree) não toma o login. Só um arquivo ausente (que
+  quebraria o `source =`) recebe o comando da cópia que está rodando. Sem a linha, nada é
+  tocado.
 - No Omarchy, o grupo só avisa que não há o que configurar, com os botões desligados.
 - O app pode subir duas vezes (exec do Hyprland e autostart XDG via uwsm/dex): o segundo acha o
   lock de instância única e sai (`main`).
