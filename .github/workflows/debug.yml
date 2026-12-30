@@ -21,9 +21,10 @@ concurrency:
 jobs:
   # Which pushes need an APK. Not a paths-ignore on the trigger: main's branch
   # protection requires the "debug" check, and a workflow that doesn't run
-  # reports nothing, which blocks the merge. A push that only touches the
-  # desktop app, the docs or the desktop workflows builds the same APK as
-  # before: check, build and publish are skipped and "debug" still passes.
+  # reports nothing, which blocks the merge. A branch that, against main,
+  # only touches the desktop app, the docs or the desktop workflows builds
+  # the same APK as main: check, build and publish are skipped and "debug"
+  # still passes.
   changes:
     if: github.ref_name != 'main'
     runs-on: ubuntu-latest
@@ -36,15 +37,11 @@ jobs:
           fetch-depth: 0
 
       - id: diff
-        env:
-          BEFORE: ${{ github.event.before }}
         run: |
-          # A new branch (or a dispatch) has no usable "before": compare with main.
-          if [ "${{ github.event_name }}" = push ] && [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            base="$BEFORE"
-          else
-            base="$(git merge-base origin/main HEAD)"
-          fi
+          # The whole branch against main, not just this push: a newer push
+          # cancels the run before it (concurrency), so a docs-only push on
+          # top of an Android change must still build that change.
+          base="$(git merge-base origin/main HEAD)"
           android=false
           while IFS= read -r file; do
             case "$file" in
