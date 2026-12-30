@@ -991,8 +991,8 @@ A chave de assinatura e o `keystore.properties` ficam fora do repositório. **Se
 |---|---|---|
 | `release.yml` | push na `main`; manual (o job só roda na `main`, com `environment: release`) | Versão, testes e lint numa só execução do Gradle → assina com a chave de release → apaga a chave → confere o certificado → publica `r<versionCode>` como latest, se não houver um `r<N>` maior. Um release por vez, nunca cancelado no meio |
 | `debug.yml` | push em qualquer branch menos a `main`; manual | `changes` → `check` (versão, testes e lint) e `build` (assina com a chave de debug compartilhada → apaga a chave → confere) em paralelo → `publish` (apaga e recria a pré-release `debug-<slug>`, título = nome da branch) → `debug`. Um push novo cancela o anterior da mesma branch |
-| `windows.yml` ("Windows exe") | push na `main` e PR que mexem no desktop; manual | `test` e `build` em paralelo → `publish` na pré-release `desktop`, só na `main` (§2.3b) |
-| `linux.yml` ("Desktop tests (Linux)") | push na `main` e PR que mexem no desktop; manual | Só testes, no Ubuntu: `xvfb-run -a python -m pytest -q -n auto` com `QT_QPA_PLATFORM=offscreen` (o assistente Tk precisa de um display). Não gera nem publica nada |
+| `windows.yml` ("Windows exe") | push na `main` que mexe no desktop; PR só quando o build muda (`requirements.txt`, `build-exe.ps1`, scripts de smoke, `apply_lockscreen.py`, o próprio workflow); manual | `test` (só fora de PR) e `build` em paralelo → `publish` na pré-release `desktop`, só na `main` (§2.3b) |
+| `desktop-tests.yml` ("Desktop tests") | push na `main` e PR que mexem no desktop; manual | Só testes. `linux`: Ubuntu, `xvfb-run -a python -m pytest -q -n auto` com `QT_QPA_PLATFORM=offscreen` (o assistente Tk precisa de um display). `windows` (só fora de push, porque na `main` o `windows.yml` já testa): a suíte do Windows com o retry do Tk. Não gera nem publica nada |
 | `debug-cleanup.yml` | branch apagada, toda segunda às 04:17 UTC, manual | Apaga as pré-releases `debug-*` cuja branch (pelo título) não existe mais. Uma execução por vez (`concurrency`); uma release já apagada por outra execução não é erro |
 
 **`debug.yml` em detalhe:**
@@ -1000,7 +1000,7 @@ A chave de assinatura e o `keystore.properties` ficam fora do repositório. **Se
 - `changes` compara a branch inteira com o merge-base da `main` (#47: comparar só com o
   push anterior deixava passar sem build uma mudança Android cuja execução foi cancelada
   por um push seguinte só de docs). Manual sempre gera o APK. Se só mudaram `main.py`, `requirements.txt`, `pytest.ini`, `src/`, `tests/`,
-  `scripts/`, `docs/`, `*.md` ou os workflows `windows.yml`, `linux.yml` e
+  `scripts/`, `docs/`, `*.md` ou os workflows `windows.yml`, `desktop-tests.yml` e
   `debug-cleanup.yml`, `check`, `build` e `publish` são pulados: o APK seria o mesmo, e a
   branch fica sem pré-release `debug-<branch>` nova. Manual sempre gera APK.
 - `debug` é o check exigido pela proteção da `main`. Passa se todos os jobs anteriores
@@ -1008,15 +1008,19 @@ A chave de assinatura e o `keystore.properties` ficam fora do repositório. **Se
   `paths-ignore`: um workflow que não roda não informa o check.
 - `publish` precisa de `check` e `build`: branch com teste falhando não ganha pré-release.
 
-**Desktop (`windows.yml`, `linux.yml`):** Python 3.11, requisitos instalados com `uv`
+**Desktop (`windows.yml`, `desktop-tests.yml`):** Python 3.11, requisitos instalados com `uv`
 (`astral-sh/setup-uv`, cache de wheels por `requirements.txt`). O Windows roda a suíte com
 `-n auto`, sem `test_onboarding_wizard.py`, e depois esse arquivo sozinho até 3 vezes, em
-processos novos (flake do Tk, §5.2). PR que mexe no desktop roda os dois; um push novo no
-mesmo PR cancela a execução anterior.
+processos novos (flake do Tk, §5.2). PR que mexe no desktop roda os testes no Linux e no
+Windows; o exe e o smoke test só rodam em PR quando o build muda, e sempre na `main` antes
+de publicar (#45). Uma mudança em `src/` que só quebra o exe congelado aparece no build da
+`main`, e a pré-release `desktop` fica no exe anterior até a correção; para gerar o exe num
+PR: `gh workflow run windows.yml --ref <branch>`. Um push novo no mesmo PR cancela a
+execução anterior.
 
 Tempos medidos depois do #39–#43: o workflow mais lento por push caiu de ~3m25s para ~2m40s;
 o smoke test do exe, de 25 s para 9–10 s; a instalação, de 23–28 s para 10–15 s. Gerar o
-exe em PR só quando o build muda: (#45, aberto).
+exe em PR só quando o build muda (#45): PR de desktop com mudança em `src/` ~2m18s → ~1m03s.
 
 Os de build do Android usam `fetch-depth: 0` (o `versionCode` precisa do histórico
 completo), JDK 17 e actions fixadas pelo SHA do commit (as do desktop também). Um passo com
