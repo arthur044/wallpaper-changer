@@ -23,7 +23,7 @@ from src.os_integration import frozen
 from src.os_integration import restart
 from src.os_integration import single_instance
 from src.os_integration.autostart import install_autostart, refresh_autostart, uninstall_autostart
-from src.os_integration.desktop import WALLPAPER_BACKENDS, MediaWatcher, tray_icon_factory
+from src.os_integration.desktop import MediaWatcher, tray_icon_factory, wallpaper_backends
 from src.onboarding.state import needs_onboarding, should_abort_after_wizard
 from src.onboarding.wizard import run_wizard
 from src.os_integration.session_lock import is_workstation_locked
@@ -58,7 +58,7 @@ def _make_render_fn(
     # use from two threads at once.
     art_lock = art_lock if art_lock is not None else threading.Lock()
     # Picked once: the render never looks for another backend.
-    backend = backend if backend is not None else detect_backend(WALLPAPER_BACKENDS)
+    backend = backend if backend is not None else detect_backend(wallpaper_backends(settings.wallpaper_backend))
 
     def render(now_playing: NowPlaying) -> None:
         if not now_playing.art_url or not now_playing.album_id:
