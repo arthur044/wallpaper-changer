@@ -48,6 +48,13 @@
     <string name="main_media_session_hint">Usa a sessão do próprio Spotify neste celular, então o wallpaper muda junto com a música em vez de esperar a próxima consulta, e consulta o Spotify bem menos. Precisa de acesso a notificações e só enxerga o que toca neste celular: em outro aparelho, volta a consultar o Spotify.</string>
     <string name="main_media_session_grant">Dar acesso a notificações</string>
     <string name="main_local_only">Sem notificação fixa</string>
+    <string name="main_lyrics_bubble">Balão de letra</string>
+    <string name="main_lyrics_bubble_hint">Um balão pequeno por cima de qualquer app com a linha que está sendo cantada, enquanto a música toca. Arraste para um lado; toque para abrir o app; arraste até o ✕ para ocultar até a próxima música. Precisa de \"Sobrepor a outros apps\".</string>
+    <string name="main_lyrics_bubble_needs_instant">O balão acompanha a letra pelo Spotify deste celular: ligue \"Reagir na hora\" acima.</string>
+    <string name="main_lyrics_bubble_size">Tamanho</string>
+    <string name="main_lyrics_bubble_small">Pequeno</string>
+    <string name="main_lyrics_bubble_medium">Médio</string>
+    <string name="main_lyrics_bubble_large">Grande</string>
     <string name="main_local_only_hint">Dispensa a notificação permanente e o serviço em segundo plano: aí o wallpaper acompanha só o que toca neste celular, e deixa de acompanhar música tocada em outros aparelhos.</string>
     <string name="main_debug_tools">Ferramentas de debug</string>
 
@@ -181,4 +188,9 @@
     <string name="lyrics_widget_no_synced">Sem letra sincronizada</string>
     <string name="lyrics_widget_unavailable">Letra indisponível agora</string>
     <string name="lyrics_widget_break">♪</string>
+    <string name="lyrics_bubble_close">Fechar o balão de letra</string>
+    <string name="lyrics_bubble_action_hide">Ocultar balão</string>
+    <string name="lyrics_bubble_channel_name">Balão de letra</string>
+    <string name="lyrics_bubble_channel_description">Aparece enquanto o balão de letra está na tela sem a notificação do sync, para poder ocultá-lo.</string>
+    <string name="lyrics_bubble_notification_title">Balão de letra na tela</string>
 </resources>

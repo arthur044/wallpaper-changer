@@ -74,10 +74,12 @@ class SyncService : Service() {
             notificationLook(theme, tint)
         }.distinctUntilChanged()
         launch {
-            combine(engine.status, looks) { status, look -> status to look }.collect { (status, look) ->
-                notifications.look = look
-                notifications.update(status)
-            }
+            // "Hide bubble" is offered while the lyrics bubble is up.
+            combine(engine.status, looks, container.lyricsBubbles.shown) { status, look, bubble -> Triple(status, look, bubble) }
+                .collect { (status, look, bubble) ->
+                    notifications.look = look
+                    notifications.update(status, bubble)
+                }
         }
         launch { internetAvailableFlow().collect { online -> if (online) engine.onNetworkAvailable() } }
         launch { followLocalSession() }

@@ -25,6 +25,7 @@ import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
 import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
 import io.github.arthur044.wallpaperchanger.widget.LyricsWidgets
 import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
+import io.github.arthur044.wallpaperchanger.bubble.LyricsBubbles
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
@@ -59,6 +60,7 @@ import io.github.arthur044.wallpaperchanger.core.sync.PlaybackTimeline
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 class WallpaperApp : Application() {
     lateinit var container: AppContainer
@@ -184,6 +186,13 @@ class AppContainer(app: Application) {
     val lyrics = LyricsPrefetch(LyricsSlot(lrclib))
 
     /**
+     * Synced lyrics, one LRCLIB lookup per track, shared by everything that
+     * follows the line being sung (the widget; the floating bubble), so they
+     * never ask twice for the same track.
+     */
+    private val syncedLyrics = SyncedLyricsCache(lrclib::syncedLyrics, appScope)
+
+    /**
      * The synced lyrics widget (Android only). It follows the track on the
      * wallpaper and the session's position; its LRCLIB lookups are its own,
      * once per track, never the SyncEngine's.
@@ -194,7 +203,28 @@ class AppContainer(app: Application) {
         playback = playback,
         settings = settings.settings,
         theme = pinnedTheme.theme,
-        cache = SyncedLyricsCache(lrclib::syncedLyrics, appScope),
+        cache = syncedLyrics,
+    )
+
+    /**
+     * The floating lyrics bubble (Android only, lyrics_bubble): the line being
+     * sung over any app. Same inputs and lyrics cache as the widget; no Spotify
+     * Web API call.
+     */
+    val lyricsBubbles = LyricsBubbles(
+        context = app,
+        onScreen = syncEngine.onScreen,
+        playback = playback,
+        settings = settings.settings,
+        theme = pinnedTheme.theme,
+        cache = syncedLyrics,
+        // Saved only when the bubble is let go: a rare write.
+        savePosition = { position ->
+            // Three decimals: a thousandth of the screen is below a pixel, and the file stays readable.
+            val y = (position.yFraction * 1000).roundToInt() / 1000.0
+            settings.update { it.copy(lyricsBubbleSide = position.side, lyricsBubbleY = y) }
+        },
+        scope = appScope,
     )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
@@ -258,6 +288,15 @@ class AppContainer(app: Application) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "The lyrics widget stopped following the song", e)
+            }
+        }
+        appScope.launch {
+            try {
+                lyricsBubbles.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The lyrics bubble stopped following the song", e)
             }
         }
     }

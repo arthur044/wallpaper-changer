@@ -4,11 +4,11 @@ Documentação técnica do estado atual. Descreve **como o sistema funciona hoje
 foi construído. Uso e instalação estão no [README](README.md) e no
 [README do Android](android/README.md).
 
-Última revisão: 2026-12-27 · base: `main` @ `b761d25` + branch `feat/pinned-theme` (tema
-fixado e widgets do Android, §2.7). **Pendente:** o texto ainda descreve a `main` até o #20
-(`60bc314`), com o exe do Windows (§2.3b) como exceção. O port Linux (#21–#31) e os PRs
-#32–#37 seguem sem revisão neste documento; contagens de testes (§1) e seções do desktop
-podem estar desatualizadas.
+Última revisão: 2026-12-30 · base: `main` @ `a0a4640` + #46 (`feat/lyrics-bubble`)
+(balão de letra do Android, §2.7). **Pendente:** o texto ainda descreve a `main` até o #20
+(`60bc314`), com o exe do Windows (§2.3b), o Android do #38 (§2.7) e a CI do #39–#43 (§6)
+como exceções. O port Linux (#21–#31) e os PRs #32–#37 seguem sem revisão neste documento;
+contagens de testes (§1) e seções do desktop podem estar desatualizadas.
 
 ---
 
@@ -23,7 +23,7 @@ o mesmo comportamento e o mesmo visual:
 | Linguagem | Python 3.11+ | Kotlin 2.4 (JVM 17) |
 | Plataforma | Windows 10/11 | Android 8.0+ (minSdk 26, targetSdk 36, compileSdk 37) |
 | Código | `main.py`, `src/` | `android/` (módulos `:core` e `:app`) |
-| Interface | Ícone na bandeja (pystray) + assistente Tkinter + widget de letra (PySide6/Qt) | Compose: onboarding, tela principal, blocos nas Configurações rápidas (sync e tema), widgets da tela inicial (tema e letra) |
+| Interface | Ícone na bandeja (pystray) + assistente Tkinter + widget de letra (PySide6/Qt) | Compose: onboarding, tela principal, blocos nas Configurações rápidas (sync e tema), widgets da tela inicial (tema e letra), balão de letra sobre outros apps |
 | Render | Pillow | `android.graphics.Canvas` |
 | Testes | 465 (pytest) | 552: 403 JUnit 5 no `:core`; 20 unitários e 129 instrumentados no `:app` |
 
@@ -39,6 +39,7 @@ números gerados pelo código Python.
 | Tema fixado, seção na tela principal, bloco do tema nas Configurações rápidas e cor na notificação do sync (§2.7) | só Android | 2026-12-27 |
 | Widget do tema na tela inicial (§2.7) | só Android | 2026-12-27 |
 | Widget de letra sincronizada | nas duas, cada uma com o seu: desktop em Qt (§2.6), Android na tela inicial (§2.7) | 2026-12-27; substitui a de 2026-09-28 ("só no desktop") |
+| Balão de letra flutuante sobre outros apps (§2.7) | só Android; o desktop tem o widget Qt e o mascote, sem porte | 2026-12-30 |
 | Mascote | só desktop | — |
 
 ---
@@ -195,15 +196,16 @@ com `mesh` ou `art_glow` ligados.
 
 | Módulo | Conteúdo | Dependência de Android |
 |---|---|---|
-| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
-| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`) e widgets (`widget/`) | Sim |
+| `:core` | Settings, `SyncEngine`, `decide`, backoff, `ApiThrottle`, `TrackAlbumIndex`, cliente da API (OkHttp), port do ColorThief, layout, mesh, blur, moldura, vidro, chave de cache, eviction, quadros por forma de tela (`ScreenFrames`), atualização do app (`update/`), letras (`lyrics/`: cliente LRCLIB, resposta em memória, pré-busca, LRC sincronizada, modelo do widget de letra e regras do balão de letra), layout do compartilhamento (`share/`), tema fixado (`theme/`: modelo, arquivo, captura, widget, notificação, bloco) e posição da reprodução (`sync/PlaybackTimeline`, `PlaybackSlot`) | Nenhuma (JVM pura, testável sem aparelho) |
+| `:app` | OAuth (AppAuth + Tink), render em Canvas, cache de bases, aplicação do wallpaper, serviços, telas, instalador de atualizações, imagem e tela de compartilhar letra (`share/`, `ui/LyricsShareScreen.kt`), tema fixado (`theme/`, `ui/PinnedThemeSection.kt`), widgets (`widget/`) e balão de letra (`bubble/`) | Sim |
 
 DI manual: um `AppContainer` por processo (`WallpaperApp.kt`) com uma instância de cada
 dependência longa: `SettingsRepository`, `SpotifyAuth`, `SpotifyApi`, `WallpaperComposer`,
 `WallpaperUpdater`, `SyncEngine`, `SyncController`, `LiveWallpaperFrames`, `UpdateController`,
 `LyricsPrefetch`, `LyricsShare`, `AlbumArtStore` (um só, dividido entre o `WallpaperComposer`
-e o tema: o lock é por instância), `PinnedThemeRepository`, `ThemeWidgets`, `PlaybackSlot` e
-`LyricsWidgets` (§2.7).
+e o tema: o lock é por instância), `PinnedThemeRepository`, `ThemeWidgets`, `PlaybackSlot`,
+`SyncedLyricsCache` (um só, dividido entre o widget de letra e o balão), `LyricsWidgets` e
+`LyricsBubbles` (§2.7).
 
 **Quem roda o `SyncEngine`** (nunca os dois ao mesmo tempo: `run()` usa um `Mutex`):
 
@@ -274,11 +276,17 @@ o loop, e o serviço mostra o motivo numa notificação.
 ### 2.3b Desktop: exe do Windows (CI)
 
 ```
-PR com código do desktop → windows.yml → pytest + PyInstaller + smoke test (sem publicar)
-push em main (desktop)   → windows.yml → mesmo build → pré-release `desktop` (substituída a cada push)
+PR com código do desktop → windows.yml → test ∥ build (PyInstaller + smoke test), sem publicar
+push em main (desktop)   → windows.yml → test ∥ build → publish → pré-release `desktop` (substituída a cada push)
 ```
 
-`scripts/build-exe.ps1` gera o exe de um arquivo só (`--onefile --windowed`) e grava `build_info.txt` (`<sha> <data>`) dentro dele: sem git, a bandeja lê a versão dali (`app_version.current_version`). `scripts/smoke-exe.ps1` abre o exe com um perfil descartável e um `client_id` falso, espera 25 s e falha se ele morrer ou se o log tiver `ModuleNotFoundError`, `ImportError` ou "SMTC watcher failed" (o `SmtcWatcher` engole o erro e só loga, então um módulo do `winsdk` faltando passaria batido). `scripts/smoke-helper.ps1` roda o `apply-lockscreen.exe` antes de ele ser empacotado: com `--windowed`, um import faltando seria uma caixa de erro a cada troca de faixa.
+`test` e `build` rodam em paralelo; `publish` precisa dos dois, então nunca sai um exe com
+teste falhando. Os dois instalam com `uv` (§6).
+
+`scripts/build-exe.ps1` gera o exe de um arquivo só (`--onefile --windowed`) e grava `build_info.txt` (`<sha> <data>`) dentro dele: sem git, a bandeja lê a versão dali (`app_version.current_version`). `scripts/smoke-exe.ps1` abre o exe com um perfil descartável e um `client_id` falso e lê o `app.log` a cada 0,5 s até o app abrir o login do Spotify
+(`accounts.spotify.com/authorize`, o mais longe que um `client_id` falso chega); daí espera
+mais 5 s de folga. O teto é 25 s para um app que nunca chega lá. Falha se ele morrer, se não
+houver log ou se o log tiver `ModuleNotFoundError`, `ImportError` ou "SMTC watcher failed" (o `SmtcWatcher` engole o erro e só loga, então um módulo do `winsdk` faltando passaria batido). `scripts/smoke-helper.ps1` roda o `apply-lockscreen.exe` antes de ele ser empacotado: com `--windowed`, um import faltando seria uma caixa de erro a cada troca de faixa.
 
 No exe (`sys.frozen`): Restart e autostart rodam o próprio exe, sem `main.py`; o Restart passa `PYINSTALLER_RESET_ENVIRONMENT=1` para o novo exe não usar a pasta temporária do antigo, que some quando o antigo sai; o item "Check for updates" não aparece (`updater=None`).
 
@@ -288,7 +296,8 @@ No exe (`sys.frozen`): Restart e autostart rodam o próprio exe, sem `main.py`; 
 
 ```
 push em main   → release.yml → APK release assinado → GitHub Release r<versionCode> (latest)
-push em branch → debug.yml   → APK debug assinado   → pré-release debug-<slug> (substituído a cada push)
+push em branch → debug.yml   → APK debug assinado   → pré-release debug-<slug> (substituído a cada push;
+                                   pulado em push só de desktop/docs, §6)
                                    cada release leva o APK + update.json
 app: seção "Atualizações" → UpdateClient (API do GitHub, sem token) → update.json
      → versionCode maior? → baixa → confere SHA-256 → ApkInstaller (sessão do PackageInstaller)
@@ -425,8 +434,9 @@ Com a música pausada, a posição congela e a letra fica parada na linha atual.
 
 ### 2.7 Android: tema fixado e widgets
 
-Só no Android (fora da regra de paridade, decisão do usuário em 2026-12-27). Nada disso
-toca no `SyncEngine`, em `baseCacheKey`, em `frameContent` nem no `BASE_RENDER_VERSION`.
+Só no Android (fora da regra de paridade, decisões do usuário em 2026-12-27 e, para o balão
+de letra, em 2026-12-30). Nada disso toca no `SyncEngine`, em `baseCacheKey`, em
+`frameContent` nem no `BASE_RENDER_VERSION`, e nada disso chama a API Web.
 
 **Tema fixado:** o visual de uma música, congelado. Só muda quando o usuário fixa outra
 música ou limpa; nunca com a música que toca.
@@ -439,7 +449,8 @@ faixa do wallpaper (shareTarget) ─► PinnedThemeRepository.pin
                   ├─ ThemeWidgets                         (widget do tema)
                   ├─ SyncService / SyncNotifications      (cor da notificação)
                   ├─ ThemeTileService                     (bloco)
-                  └─ LyricsWidgets                        (cor do widget de letra)
+                  ├─ LyricsWidgets                        (cor do widget de letra)
+                  └─ LyricsBubbles                        (cor do balão de letra)
 ```
 
 | Componente | Papel |
@@ -496,7 +507,7 @@ LyricsWidgets.follow: tela ligada + widget na tela + sync ligado + acesso a noti
 | `PlaybackTimeline` (`:core`) | Porte do `TimelineSample`: posição no `elapsedRealtime`, extrapolada pela velocidade enquanto toca, parada em pausa, presa entre 0 e a duração. Leva a `trackKey` da sessão |
 | `PlaybackSlot` (`:core`) | Última timeline. Só os dois donos do engine escrevem (sem terceiro coletor do MediaSession). Cada dono só limpa a timeline que ele mesmo publicou |
 | `sameTrack` (`:core`, `TrackMatch.kt`) | A faixa do wallpaper (nomes da API Web) e a da sessão são a mesma se o título bate (depois de `cleanTitle` e `normalize`) e o artista é igual ou o primeiro artista bate. A sessão escreve colaborações de outro jeito ("A, B", "A & B", "A feat. B") |
-| `SyncedLyricsCache` (`:core`) | Uma busca por faixa, as 32 mais recentes em memória (achou ou não). A busca roda no `appScope` como um `Deferred` por faixa: se o widget recomeça no meio (seek, rajada de atualizações da sessão), ela continua, e o próximo pedido da mesma faixa espera a mesma busca. Uma falha (qualquer exceção) fica marcada só para aquela faixa, até outra faixa ou até a tela ligar de novo |
+| `SyncedLyricsCache` (`:core`) | Uma instância no `AppContainer`, dividida entre o widget e o balão: uma busca por faixa para os dois. Uma busca por faixa, as 32 mais recentes em memória (achou ou não). A busca roda no `appScope` como um `Deferred` por faixa: se o widget recomeça no meio (seek, rajada de atualizações da sessão), ela continua, e o próximo pedido da mesma faixa espera a mesma busca. Uma falha (qualquer exceção) fica marcada só para aquela faixa, até outra faixa ou até a tela ligar de novo |
 | `lyricsWidgetFrame` (`:core`) | Estados `Empty`, `NoAccess`, `Loading`, `NoSyncedLyrics`, `Unavailable`, `Lines`. Tocando, o próximo desenho é no início da próxima linha (pela velocidade, mínimo 100 ms). Com a duração conhecida, uma linha no fim da faixa ou depois dele (linha vazia final, letra de outra versão mais longa) não é agendada, nem nada depois que a posição chega ao fim. Pausado, nada é agendado |
 
 Regras do widget de letra:
@@ -507,9 +518,51 @@ Regras do widget de letra:
 - Busca só para a faixa cuja posição é conhecida (a que toca neste aparelho), com acesso a
   notificações e "Reagir na hora" ligado. Sem isso, `NoAccess`. Reprodução em outro aparelho
   não tem posição: `Empty`.
-- As buscas são do widget, fora do `SyncEngine` e do `ApiThrottle`. O `LrclibClient` é o
-  mesmo do compartilhar, mas os caches são separados: a mesma faixa pode ser pedida pelos dois.
+- As buscas são do widget e do balão, fora do `SyncEngine` e do `ApiThrottle`, com um cache
+  só para os dois. O `LrclibClient` é o mesmo do compartilhar, mas o cache do compartilhar é
+  outro: a mesma faixa pode ser pedida pelo compartilhar e pelo widget/balão.
 - A letra fica só em memória.
+
+**Balão de letra (`LyricsBubbles`, `bubble/`, chave `lyrics_bubble`):** uma janela pequena
+por cima de qualquer app com a linha que está sendo cantada, da faixa do wallpaper, nas
+cores do tema fixado (sem tema, fundo neutro `#303030`; texto por `textColorFor`). Par do
+widget Qt do desktop no Android; o desktop não tem porte. Vive no `AppContainer`, não no
+`SyncService` (parado no modo local) nem no `SyncController`: só reage a `sync_enabled`.
+
+```
+unlockedFlow + canDrawOverlays + hiddenFor ─┐
+settings (só as chaves do balão) + tema    ─┼─► LyricsBubbles.follow (collectLatest)
+SyncEngine.onScreen + PlaybackSlot         ─┘     ├─ lyricsBubbleAllowed / bubbleHiddenFor (gates)
+                                                  ├─ SyncedLyricsCache.load (o mesmo do widget)
+                                                  ├─ lyricsWidgetFrame ─► lyricsBubbleLine
+                                                  └─ LyricsBubble (WindowManager) + notificação
+```
+
+| Componente | Papel |
+|---|---|
+| `LyricsBubbleModel.kt` (`:core`) | Regras puras: `lyricsBubbleAllowed` (ligado, sync ligado, permissão de sobreposição, tela ligada e desbloqueada), `bubbleHiddenFor` (oculto até a próxima faixa), `lyricsBubbleLine` (só a linha atual e só tocando), `bubbleHideDelayMs` (`HIDE_GRACE_MS` = 1 s), tamanhos (`LyricsBubbleSize`), `snapBubble`/`placeBubble` (lado + fração da altura) e `overCloseTarget` |
+| `LyricsBubbles` (`:app`) | Segue as entradas pelo tempo de vida do processo. Desenha só a linha atual e agenda o próximo desenho pelo `nextUpdateInMs` do quadro, como o widget. Expõe `shown` para a notificação do sync |
+| `LyricsBubble` (`:app`) | Views simples via `WindowManager` (`TYPE_APPLICATION_OVERLAY`, `FLAG_NOT_FOCUSABLE`), sem serviço em primeiro plano próprio. Arrastar encosta no lado mais próximo; tocar abre o app; soltar no ✕ (alvo embaixo, aparece durante o arraste) esconde. A largura acompanha a linha até o limite do tamanho; é recolocado depois de rotação. `show()` com linha, tamanho e cores iguais ao último não faz nada. Um `addView` recusado esconde o balão em vez de derrubar o processo |
+| `LyricsBubbleNotification` (`:app`) | Ação "Ocultar balão" (`LyricsBubbleHideReceiver`). No modo local, sem a notificação do sync, posta a própria enquanto o balão está na tela: silenciosa, importância mínima, canal `lyrics_bubble` |
+| `unlockedFlow` (`:app`, `ScreenState.kt`) | Tela ligada e sem keyguard. Confia no `ACTION_USER_PRESENT`: na One UI o `isKeyguardLocked` ainda é `true` quando ele chega |
+
+Regras do balão:
+
+- Aparece só com música tocando, celular desbloqueado, sync ligado, a opção ligada e a
+  permissão "Sobrepor a outros apps" (`SYSTEM_ALERT_WINDOW`) concedida. O interruptor na tela
+  principal abre a página do sistema quando ela falta. A permissão é relida no `onResume` da
+  `MainActivity` e ao desbloquear.
+- Os gates (bloqueado, sem permissão, sync desligado, oculto pelo usuário) escondem na hora.
+  Sem linha para mostrar (pausa, sem letra, quadro que não é de linhas), um balão na tela
+  espera `HIDE_GRACE_MS` (1 s) antes de sair: seek, troca de faixa e buffering passam por
+  `PAUSED`/`BUFFERING` por um instante, e a próxima emissão cancela a espera.
+- Oculto pelo ✕ ou por "Ocultar balão", fica oculto até a próxima faixa. A ação aparece na
+  notificação do sync enquanto o balão está na tela; no modo local, na notificação própria.
+- Busca de letra só com o balão permitido e a música tocando; pausado, nenhuma busca. Mesmas
+  condições de faixa do widget (`sameTrack`, acesso a notificações, "Reagir na hora").
+- Posição gravada em `Settings` ao soltar (`lyrics_bubble_side`, `lyrics_bubble_y`, §3.3),
+  como o `lyrics_widget_geometry` do desktop. Lida ao aparecer; na tela, fica onde o dedo
+  deixou.
 
 ---
 
@@ -600,10 +653,15 @@ ignora as chaves que não usa. Valor inválido volta ao padrão só naquele camp
 | `lyrics_widget_geometry` | `null` (canto padrão) \| `{"monitor": str, "rect": [x, y, w, h]}` (inteiros, w e h > 0) | desktop | — |
 | `theme_widget_background` | `solid` \| `gradient` | Android | não (só o widget do tema; fora também de `frameContent`) |
 | `notification_tint` | `off` \| `color` \| `colorized` | Android | não (só a notificação do sync) |
+| `lyrics_bubble` | false | Android | não (balão de letra, §2.7) |
+| `lyrics_bubble_size` | `small` \| `medium` \| `large` (padrão `medium`) | Android | não |
+| `lyrics_bubble_side`, `lyrics_bubble_y` | `right`, 0.3 (fração 0–1 da altura livre, gravada com 3 casas) | Android | não (posição do balão, gravada ao soltar) |
 
 As chaves `lyrics_widget_*` são só do desktop. O Android as ignora (`ignoreUnknownKeys = true`).
 O widget de letra do Android não tem chave: existe quando o usuário o põe na tela inicial.
-`theme_widget_background` e `notification_tint` são só do Android; o desktop as ignora.
+`theme_widget_background`, `notification_tint` e `lyrics_bubble*` são só do Android; o desktop
+as ignora. A posição do balão fica em `Settings`, e não num arquivo como o tema fixado, pela
+paridade com o `lyrics_widget_geometry` do desktop: é um valor pequeno, gravado raramente.
 
 ### 3.4 Chave do cache de bases
 
@@ -732,6 +790,17 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | Desenho do widget de letra agendado pela próxima linha, sem tick | O launcher recebe uma atualização por linha, não por segundo. Pausado ou com a tela desligada, nada roda |
 | Faixa do widget por título + primeiro artista (`sameTrack`) | A sessão do Spotify e a API Web escrevem colaborações de forma diferente; comparar a `trackKey` inteira deixava o widget vazio nessas faixas |
 | "Compartilhar letra" também com a música pausada, pela faixa do wallpaper (#18) | Pausar vira `Idle`, mas o wallpaper continua mostrando a última faixa; a letra é a dessa faixa. Sync pausado, falha de desenho, deslogado e bloqueado ficam sem botão: o wallpaper não está sendo mantido |
+| Balão de letra no `AppContainer`, fora do `SyncService` e do `SyncController` | O serviço não roda no modo local, e o `SyncController` só liga e desliga o sync. O balão só precisa saber se o sync está ligado |
+| Balão em Views via `WindowManager`, sem serviço próprio | Enquanto está na tela, o processo fica em adj 100 (FGS com o serviço do sync; BFGS no modo local, pelo listener de notificações). Se a One UI o mata em horas: não medido |
+| Um `SyncedLyricsCache` para o widget e o balão | Os dois seguem a mesma faixa; caches separados fariam duas buscas no LRCLIB por faixa |
+| Posição do balão em `Settings`, como lado + fração da altura | Paridade com o `lyrics_widget_geometry` do desktop; valor pequeno e gravação rara (só ao soltar). A fração, não pixels, devolve o balão ao mesmo lugar depois de rotação ou de abrir o dobrável |
+| Espera de 1 s (`HIDE_GRACE_MS`) antes de esconder o balão sem linha | O `isPlaying` da sessão é só `STATE_PLAYING`, e seek, troca de faixa e buffering passam por `PAUSED`/`BUFFERING`. Sem a espera, o balão piscava, a View era recriada e um arraste em andamento era cortado. No A71, pausas de 0,4 e 0,6 s mantêm o balão; uma de 2,5 s o esconde |
+| Oculto pelo usuário só até a próxima faixa | Esconder é uma escolha do momento; desligar de vez é o interruptor |
+| Notificação própria do balão só no modo local | Com o serviço, a notificação do sync já leva "Ocultar balão". Sem ela, não haveria como esconder o balão além do ✕ |
+| CI: testes e build em jobs paralelos; o publish precisa dos dois | Em um job só, testes e build rodavam em sequência. Nada sai publicado com teste falhando |
+| CI Android: job `changes` em vez de `paths-ignore`, e um job final `debug` | A proteção da `main` exige o check `debug`; um workflow que não roda não informa nada e trava o merge. Assim uma branch só de desktop/docs pula o build e o `debug` passa |
+| CI desktop: `uv` no lugar do `pip`; smoke test por polling do log | O `uv` instala os mesmos requisitos mais rápido e guarda o cache de wheels entre execuções. O app termina de subir quando abre o login do Spotify; esperar 25 s fixos era desperdício |
+| CI desktop também no Linux | O app roda no Linux desde #21–#31, mas só o Windows rodava a suíte: uma quebra só do Linux chegava à `main` sem aviso |
 
 ---
 
@@ -760,7 +829,9 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #18 | Android: "Compartilhar letra" também com a música pausada (§2.5). Testado no A71 (debug) |
 | #19 | Desktop + Android: cache em disco da capa original e das cores por álbum (§3.1, §3.2). Desktop medido; Android testado à mão no A71 pelo usuário (troca de estilo sem esperar o download) e não medido |
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
-| — (este PR, `feat/pinned-theme`) | Android: tema fixado por música, seção na tela principal, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). `:core` com 527 testes. Testado à mão no A71 (One UI 5.1, debug): notificação, os dois widgets e CPU (§5.2). O bloco do tema não foi testado à mão |
+| #38 | Android: tema fixado por música, seção na tela principal, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). `:core` com 527 testes. Testado à mão no A71 (One UI 5.1, debug): notificação, os dois widgets e CPU (§5.2). O bloco do tema não foi testado à mão |
+| #39–#43 | CI mais rápida (§6): testes e build em paralelo no Windows e no Android, suíte do desktop também no Linux, `pytest -n auto`, `uv`, smoke test por polling, Android debug pulado em pushes só de desktop/docs, `debug-cleanup` sem corrida. O workflow mais lento por push caiu de ~3m25s para ~2m40s |
+| #46 | Android: balão de letra flutuante (§2.7). Testado à mão no A71 (One UI, Android 13): sobre o launcher e o YouTube em tela cheia, arraste e encaixe, toque, ✕, tela de bloqueio, rotação, posição após reinstalar, "Ocultar balão" e a notificação própria no modo local. `MainContentTest` 38/38 no A71 |
 
 ### 5.2 Limitações conhecidas
 
@@ -863,6 +934,14 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
     timeline até a próxima faixa ou play;
   - o compartilhar e o widget de letra têm caches separados: a mesma faixa pode gerar duas
     buscas no LRCLIB.
+- **Balão de letra (§2.7):**
+  - **em aberto (decisão do usuário):** com o próprio app em primeiro plano, o balão continua
+    na tela e cobre o interruptor dele;
+  - se a One UI mata o processo em horas com o balão na tela: não medido. Bateria: não medida;
+  - a permissão "Sobrepor a outros apps" é restrita na Play Store; o app é distribuído pelo
+    GitHub Releases;
+  - só segue a reprodução neste aparelho, com "Reagir na hora" e acesso a notificações, como
+    o widget de letra.
 - **Lacunas de teste:** `SpotifyAuth` e `SyncController` sem testes (precisariam de
   Robolectric). Serviço, receiver e bloco só foram verificados manualmente no aparelho.
   `DesktopColorParityTest` precisa de capas reais fora do repositório, então a paridade de cor
@@ -876,9 +955,10 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    Linux entra neste documento depois do merge.
 2. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
    bateria do widget de letra em horas e rodar os instrumentados no HEAD.
-3. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
+3. **Balão de letra:** decidir se ele some com o app em primeiro plano (§5.2).
+4. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
    compartilhar capa).
-4. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
+5. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
    aparelho.
 
 Entregues em #18 e #19 (mergeados em 2026-09-30): "Compartilhar letra" com a música pausada (#18) e o cache
@@ -894,7 +974,7 @@ wallpaper por monitor e testes com Robolectric para `SpotifyAuth` e `SyncControl
 | Alvo | Comando |
 |---|---|
 | Desktop: rodar | `.venv\Scripts\python main.py` (`--setup`, `--install-autostart`, `--uninstall-autostart`) |
-| Desktop: testes | `.venv\Scripts\pytest` (os testes do widget criam um `QApplication`: precisam do PySide6 instalado) |
+| Desktop: testes | `.venv\Scripts\pytest` (os testes do widget criam um `QApplication`: precisam do PySide6 instalado). Linux: `QT_QPA_PLATFORM=offscreen .venv/bin/pytest -q`. `-n auto` (pytest-xdist, no `requirements.txt`) roda em todos os núcleos |
 | Android: lógica pura | `cd android && ./gradlew :core:test` (cobertura: `:core:jacocoTestReport`) |
 | Android: app | `./gradlew :app:testDebugUnitTest`, `:app:connectedDebugAndroidTest` (celular desbloqueado e com a tela ligada), `:app:lintDebug` |
 | Android: release | `android/build-apk.cmd` (gera, confere a assinatura, copia para `android/dist/`, instala por USB se pedido) |
@@ -909,13 +989,38 @@ A chave de assinatura e o `keystore.properties` ficam fora do repositório. **Se
 
 | Workflow | Gatilho | O que faz |
 |---|---|---|
-| `release.yml` | push na `main`; manual (o job só roda na `main`, com `environment: release`) | Testes + lint → assina com a chave de release → apaga a chave → confere o certificado → publica `r<versionCode>` como latest, se não houver um `r<N>` maior. Um release por vez, nunca cancelado no meio |
-| `debug.yml` | push em qualquer branch menos a `main`; manual | Testes + lint → assina com a chave de debug compartilhada → apaga a chave → confere → apaga e recria a pré-release `debug-<slug>`, com título = nome da branch. Um push novo cancela o build anterior da mesma branch |
-| `debug-cleanup.yml` | branch apagada, toda segunda às 04:17 UTC, manual | Apaga as pré-releases `debug-*` cuja branch (pelo título) não existe mais |
+| `release.yml` | push na `main`; manual (o job só roda na `main`, com `environment: release`) | Versão, testes e lint numa só execução do Gradle → assina com a chave de release → apaga a chave → confere o certificado → publica `r<versionCode>` como latest, se não houver um `r<N>` maior. Um release por vez, nunca cancelado no meio |
+| `debug.yml` | push em qualquer branch menos a `main`; manual | `changes` → `check` (versão, testes e lint) e `build` (assina com a chave de debug compartilhada → apaga a chave → confere) em paralelo → `publish` (apaga e recria a pré-release `debug-<slug>`, título = nome da branch) → `debug`. Um push novo cancela o anterior da mesma branch |
+| `windows.yml` ("Windows exe") | push na `main` e PR que mexem no desktop; manual | `test` e `build` em paralelo → `publish` na pré-release `desktop`, só na `main` (§2.3b) |
+| `linux.yml` ("Desktop tests (Linux)") | push na `main` e PR que mexem no desktop; manual | Só testes, no Ubuntu: `xvfb-run -a python -m pytest -q -n auto` com `QT_QPA_PLATFORM=offscreen` (o assistente Tk precisa de um display). Não gera nem publica nada |
+| `debug-cleanup.yml` | branch apagada, toda segunda às 04:17 UTC, manual | Apaga as pré-releases `debug-*` cuja branch (pelo título) não existe mais. Uma execução por vez (`concurrency`); uma release já apagada por outra execução não é erro |
 
-Os dois de build usam `fetch-depth: 0` (o `versionCode` precisa do histórico completo), JDK 17
-e actions fixadas pelo SHA do commit. Um passo com `if: always()` apaga `$RUNNER_TEMP/*.jks` e
-o `keystore.properties` logo depois do assemble.
+**`debug.yml` em detalhe:**
+
+- `changes` compara a branch inteira com o merge-base da `main` (#47: comparar só com o
+  push anterior deixava passar sem build uma mudança Android cuja execução foi cancelada
+  por um push seguinte só de docs). Manual sempre gera o APK. Se só mudaram `main.py`, `requirements.txt`, `pytest.ini`, `src/`, `tests/`,
+  `scripts/`, `docs/`, `*.md` ou os workflows `windows.yml`, `linux.yml` e
+  `debug-cleanup.yml`, `check`, `build` e `publish` são pulados: o APK seria o mesmo, e a
+  branch fica sem pré-release `debug-<branch>` nova. Manual sempre gera APK.
+- `debug` é o check exigido pela proteção da `main`. Passa se todos os jobs anteriores
+  passaram ou foram pulados; falha senão. Por isso o filtro fica num job, não num
+  `paths-ignore`: um workflow que não roda não informa o check.
+- `publish` precisa de `check` e `build`: branch com teste falhando não ganha pré-release.
+
+**Desktop (`windows.yml`, `linux.yml`):** Python 3.11, requisitos instalados com `uv`
+(`astral-sh/setup-uv`, cache de wheels por `requirements.txt`). O Windows roda a suíte com
+`-n auto`, sem `test_onboarding_wizard.py`, e depois esse arquivo sozinho até 3 vezes, em
+processos novos (flake do Tk, §5.2). PR que mexe no desktop roda os dois; um push novo no
+mesmo PR cancela a execução anterior.
+
+Tempos medidos depois do #39–#43: o workflow mais lento por push caiu de ~3m25s para ~2m40s;
+o smoke test do exe, de 25 s para 9–10 s; a instalação, de 23–28 s para 10–15 s. Gerar o
+exe em PR só quando o build muda: (#45, aberto).
+
+Os de build do Android usam `fetch-depth: 0` (o `versionCode` precisa do histórico
+completo), JDK 17 e actions fixadas pelo SHA do commit (as do desktop também). Um passo com
+`if: always()` apaga `$RUNNER_TEMP/*.jks` e o `keystore.properties` logo depois do assemble.
 
 Scripts em `android/ci/`:
 

@@ -1,6 +1,9 @@
 package io.github.arthur044.wallpaperchanger.core.config
 
 import androidx.datastore.core.CorruptionException
+import io.github.arthur044.wallpaperchanger.core.lyrics.BubblePosition
+import io.github.arthur044.wallpaperchanger.core.lyrics.BubbleSide
+import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsBubbleSize
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -55,6 +58,27 @@ class SettingsSerializerTest {
         assertEquals(WidgetBackground.GRADIENT, decode("""{"theme_widget_background": "gradient"}""").themeWidgetBackground)
         assertEquals(WidgetBackground.SOLID, decode("""{"theme_widget_background": "plasma"}""").themeWidgetBackground)
         assertEquals(WidgetBackground.SOLID, decode("{}").themeWidgetBackground)
+    }
+
+    @Test
+    fun `the lyrics bubble keys are stored under their own names, off and medium by default`() = runTest {
+        val encoded = encode(Settings(lyricsBubble = true, lyricsBubbleSize = LyricsBubbleSize.LARGE, lyricsBubbleSide = BubbleSide.LEFT, lyricsBubbleY = 0.75))
+        assertTrue("\"lyrics_bubble\": true" in encoded)
+        assertTrue("\"lyrics_bubble_size\": \"large\"" in encoded)
+        assertTrue("\"lyrics_bubble_side\": \"left\"" in encoded)
+        assertTrue("\"lyrics_bubble_y\": 0.75" in encoded)
+        val defaults = decode("{}")
+        assertEquals(false, defaults.lyricsBubble)
+        assertEquals(BubblePosition(BubbleSide.RIGHT, 0.3f), defaults.lyricsBubblePosition)
+        assertEquals(LyricsBubbleSize.MEDIUM, defaults.lyricsBubbleSize)
+    }
+
+    @Test
+    fun `an unknown bubble size or side falls back, and its height is clamped`() = runTest {
+        val s = decode("""{"lyrics_bubble_size": "huge", "lyrics_bubble_side": "top", "lyrics_bubble_y": 7.5}""")
+        assertEquals(LyricsBubbleSize.MEDIUM, s.lyricsBubbleSize)
+        assertEquals(BubbleSide.RIGHT, s.lyricsBubbleSide)
+        assertEquals(1.0, s.lyricsBubbleY)
     }
 
     @Test

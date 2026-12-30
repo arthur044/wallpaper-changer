@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.arthur044.wallpaperchanger.MainActivity
 import io.github.arthur044.wallpaperchanger.R
+import io.github.arthur044.wallpaperchanger.bubble.LyricsBubbleNotification
 import io.github.arthur044.wallpaperchanger.core.sync.SyncStatus
 import io.github.arthur044.wallpaperchanger.core.theme.NotificationLook
 
@@ -33,7 +34,8 @@ internal class SyncNotifications(private val context: Context) {
         manager.createNotificationChannel(channel)
     }
 
-    fun ongoing(status: SyncStatus): Notification {
+    /** [bubbleShown]: the lyrics bubble is up, so "Hide bubble" is offered too. */
+    fun ongoing(status: SyncStatus, bubbleShown: Boolean = false): Notification {
         val stop = PendingIntent.getService(
             context, REQUEST_STOP, SyncService.stopIntent(context), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -42,11 +44,16 @@ internal class SyncNotifications(private val context: Context) {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(0, context.getString(R.string.sync_action_stop), stop)
+            .apply {
+                if (bubbleShown) {
+                    addAction(0, context.getString(R.string.lyrics_bubble_action_hide), LyricsBubbleNotification.hideAction(context))
+                }
+            }
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
 
-    fun update(status: SyncStatus) = post(ONGOING_ID, ongoing(status))
+    fun update(status: SyncStatus, bubbleShown: Boolean) = post(ONGOING_ID, ongoing(status, bubbleShown))
 
     /** Outlives the service, so the user learns why syncing stopped. */
     fun showStopped(status: SyncStatus) = post(STOPPED_ID, base(status.describe(context)).setAutoCancel(true).build())
