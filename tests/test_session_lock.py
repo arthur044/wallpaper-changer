@@ -76,6 +76,10 @@ def test_off_windows_the_app_asks_omarchy(monkeypatch):
 
 # --- Hyprland without Omarchy ----------------------------------------------------------
 
+# /proc, os.getuid and jeepney exist only on Linux; production never reaches
+# them on Windows (is_workstation_locked returns before).
+linux_only = pytest.mark.skipif(sys.platform != "linux", reason="Linux only: /proc, getuid, jeepney")
+
 
 def test_off_omarchy_the_app_asks_hyprlock_and_logind(monkeypatch):
     # CI has no Omarchy: the check must not depend on the machine running it.
@@ -119,6 +123,7 @@ def _proc(tmp_path, processes):
     return proc
 
 
+@linux_only
 def test_hyprlock_is_found_by_its_process_name(tmp_path):
     uid = os.getuid()
 
@@ -126,10 +131,12 @@ def test_hyprlock_is_found_by_its_process_name(tmp_path):
     assert not session_lock.is_hyprlock_running(_proc(tmp_path / "b", {1: "systemd", 42: "hyprland"}), uid=uid)
 
 
+@linux_only
 def test_another_users_hyprlock_does_not_lock_us(tmp_path):
     assert not session_lock.is_hyprlock_running(_proc(tmp_path, {42: "hyprlock"}), uid=os.getuid() + 1)
 
 
+@linux_only
 def test_a_missing_proc_is_not_a_crash(tmp_path):
     assert session_lock.is_hyprlock_running(tmp_path / "nowhere") is False
 
@@ -177,6 +184,7 @@ def unwrapped(monkeypatch):
     monkeypatch.setattr("jeepney.wrappers.unwrap_msg", lambda reply: (reply,))
 
 
+@linux_only
 def test_logind_reads_the_hint_of_its_own_session(unwrapped):
     conn = _FakeConn({
         ("/org/freedesktop/login1/session/auto", "Id"): ("s", "1"),
@@ -188,6 +196,7 @@ def test_logind_reads_the_hint_of_its_own_session(unwrapped):
     assert logind.locked_hint() is True
 
 
+@linux_only
 def test_outside_a_session_logind_uses_the_users_display_session(unwrapped):
     # The app as a user service (uwsm): /session/auto has no session to name.
     conn = _FakeConn({
@@ -202,6 +211,7 @@ def test_outside_a_session_logind_uses_the_users_display_session(unwrapped):
     assert conn.asked.count(("/org/freedesktop/login1/user/self", "Display")) == 1, "the session is found once"
 
 
+@linux_only
 def test_a_broken_bus_is_dropped_to_be_opened_again_next_time(unwrapped):
     conn = _FakeConn({})
     logind = session_lock._Logind()
