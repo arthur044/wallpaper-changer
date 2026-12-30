@@ -4,7 +4,7 @@ Documentação técnica do estado atual. Descreve **como o sistema funciona hoje
 foi construído. Uso e instalação estão no [README](README.md) e no
 [README do Android](android/README.md).
 
-Última revisão: 2026-12-30 · base: `main` @ `a0a4640` + branch `feat/lyrics-bubble-rebased`
+Última revisão: 2026-12-30 · base: `main` @ `a0a4640` + #46 (`feat/lyrics-bubble`)
 (balão de letra do Android, §2.7). **Pendente:** o texto ainda descreve a `main` até o #20
 (`60bc314`), com o exe do Windows (§2.3b), o Android do #38 (§2.7) e a CI do #39–#43 (§6)
 como exceções. O port Linux (#21–#31) e os PRs #32–#37 seguem sem revisão neste documento;
@@ -831,7 +831,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | #20 | Documentação: `PLANNING.md` reflete #15–#19 |
 | #38 | Android: tema fixado por música, seção na tela principal, widget do tema, cor na notificação do sync, bloco do tema nas Configurações rápidas e widget de letra sincronizada (§2.7). `:core` com 527 testes. Testado à mão no A71 (One UI 5.1, debug): notificação, os dois widgets e CPU (§5.2). O bloco do tema não foi testado à mão |
 | #39–#43 | CI mais rápida (§6): testes e build em paralelo no Windows e no Android, suíte do desktop também no Linux, `pytest -n auto`, `uv`, smoke test por polling, Android debug pulado em pushes só de desktop/docs, `debug-cleanup` sem corrida. O workflow mais lento por push caiu de ~3m25s para ~2m40s |
-| — (`feat/lyrics-bubble-rebased`, sem PR) | Android: balão de letra flutuante (§2.7). Testado à mão no A71 (One UI, Android 13): sobre o launcher e o YouTube em tela cheia, arraste e encaixe, toque, ✕, tela de bloqueio, rotação, posição após reinstalar, "Ocultar balão" e a notificação própria no modo local. `MainContentTest` 38/38 no A71 |
+| #46 | Android: balão de letra flutuante (§2.7). Testado à mão no A71 (One UI, Android 13): sobre o launcher e o YouTube em tela cheia, arraste e encaixe, toque, ✕, tela de bloqueio, rotação, posição após reinstalar, "Ocultar balão" e a notificação própria no modo local. `MainContentTest` 38/38 no A71 |
 
 ### 5.2 Limitações conhecidas
 
@@ -955,7 +955,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    Linux entra neste documento depois do merge.
 2. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
    bateria do widget de letra em horas e rodar os instrumentados no HEAD.
-3. **Balão de letra:** decidir se ele some com o app em primeiro plano (§5.2) e abrir o PR.
+3. **Balão de letra:** decidir se ele some com o app em primeiro plano (§5.2).
 4. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
    compartilhar capa).
 5. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
