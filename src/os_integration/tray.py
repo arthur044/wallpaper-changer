@@ -71,6 +71,10 @@ class TrayApp:
         self._lock_sync_busy = False
         self._version = version
         self._wizard_thread: Optional[threading.Thread] = None
+        # notify() before the icon shows keeps the latest notice until it does.
+        self._notice_lock = threading.Lock()
+        self._icon_shown = False
+        self._pending_notice: Optional[Tuple[str, str]] = None
         # pystray.Icon, or anything with its interface (qt_tray.QtTrayIcon).
         self._icon = (icon_factory or pystray.Icon)(
             "spotify_wallpaper_engine",
@@ -242,8 +246,28 @@ class TrayApp:
     def stop(self) -> None:
         self._icon.stop()
 
+    def notify(self, title: str, message: str) -> None:
+        """A notification from the tray icon, from any thread. One sent before
+        the icon shows waits for it: a notification needs a visible icon."""
+        with self._notice_lock:
+            if not self._icon_shown:
+                self._pending_notice = (title, message)
+                return
+        self._send_notice(title, message)
+
+    def _send_notice(self, title: str, message: str) -> None:
+        try:
+            self._icon.notify(message, title)
+        except Exception as exc:  # noqa: BLE001 - not every pystray backend has notifications
+            logger.warning("Could not show a tray notification (%s): %s", exc, message)
+
     def _on_setup(self, icon: pystray.Icon) -> None:
         icon.visible = True
+        with self._notice_lock:
+            self._icon_shown = True
+            pending, self._pending_notice = self._pending_notice, None
+        if pending is not None:
+            self._send_notice(*pending)
         self._watch_status()
         if self._update_menu is not None:
             self._update_menu.check_silently()

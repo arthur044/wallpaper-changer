@@ -456,3 +456,43 @@ def test_share_does_nothing_once_the_track_is_gone():
     tray.commands().share_cover()
 
     assert opened == []
+
+
+class _NoticeIcon:
+    def __init__(self, fails=False):
+        self.visible = False
+        self.notices = []
+        self.fails = fails
+
+    def notify(self, message, title=None):
+        if self.fails:
+            raise NotImplementedError("no notifications here")
+        self.notices.append((title, message))
+
+
+def test_a_notice_sent_before_the_icon_shows_waits_for_it():
+    tray = _tray()
+    icon = _NoticeIcon()
+    tray._icon = icon
+
+    tray.notify("Wallpaper not changed", "no backend")
+    assert icon.notices == [], "no notification without a visible icon"
+
+    tray._watch_status = lambda: None
+    tray._on_setup(icon)
+    tray.notify("Second", "now")
+
+    assert icon.notices == [("Wallpaper not changed", "no backend"), ("Second", "now")]
+
+
+def test_a_backend_without_notifications_is_logged_not_raised(caplog):
+    tray = _tray()
+    icon = _NoticeIcon(fails=True)
+    tray._icon = icon
+    tray._watch_status = lambda: None
+    tray._on_setup(icon)
+
+    with caplog.at_level("WARNING"):
+        tray.notify("Wallpaper not changed", "no backend")
+
+    assert "Could not show a tray notification" in caplog.text

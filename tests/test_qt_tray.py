@@ -181,3 +181,13 @@ def test_a_submenu_is_left_out_with_a_warning_not_shown_dead(app, caplog):
         assert _wait_for(lambda: _labels(icon) == ["Settings..."])
 
     assert any("submenu" in record.message for record in caplog.records)
+
+
+def test_a_notification_is_shown_on_the_qt_thread(app, monkeypatch):
+    icon = QtTrayIcon("test", _GREEN)
+    shown = []
+    monkeypatch.setattr(icon._tray, "showMessage", lambda title, message: shown.append((title, message)))
+
+    threading.Thread(target=lambda: icon.notify("no backend", "Wallpaper not changed")).start()
+
+    assert _wait_for(lambda: shown == [("Wallpaper not changed", "no backend")])

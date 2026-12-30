@@ -342,3 +342,22 @@ def test_a_login_pointing_at_a_removed_copy_offers_set_up_again(tmp_path):
     assert hyprland_config.saved_app_command(config) == here
     assert not integration.status().can_set_up
     assert config.main.read_text().count(config.include) == 1
+
+
+
+@pytest.mark.parametrize(
+    "command, error",
+    [
+        ("", None),
+        ("sh -c true {path}", None),
+        ("setter '{path}", "can't be split"),
+        ("no-such-setter-here {path}", "not installed"),
+    ],
+)
+def test_a_wallpaper_command_is_checked_on_save(command, error):
+    found = HyprlandIntegration.command_error(command)
+
+    if error is None:
+        assert found is None
+    else:
+        assert error in found

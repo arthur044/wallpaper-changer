@@ -199,6 +199,10 @@ class SettingsWindow(QWidget):
         return box
 
     def _save_wallpaper_backend(self) -> None:
+        error = self._hyprland.command_error(self._wallpaper_command.text())
+        if error is not None:
+            QMessageBox.warning(self, "Wallpaper command", f"Not saved: {error}.")
+            return
         changed = self._hyprland.choose(self._wallpaper_backend.currentData(), self._wallpaper_command.text())
         if not changed:
             return

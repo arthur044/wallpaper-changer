@@ -144,6 +144,40 @@ def _hyprland_integration(backend, settings):
     return integration
 
 
+class _Notices:
+    """Tray notices sent before the tray is built wait for it (attach)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._target = None
+        self._pending: Optional[tuple] = None
+
+    def send(self, title: str, message: str) -> None:
+        with self._lock:
+            target = self._target
+            if target is None:
+                self._pending = (title, message)
+                return
+        target(title, message)
+
+    def attach(self, target) -> None:
+        with self._lock:
+            self._target = target
+            pending, self._pending = self._pending, None
+        if pending is not None:
+            target(*pending)
+
+
+def _wallpaper_warning(why: str) -> tuple:
+    """Once per run, when the system takes no wallpaper (plan decision 6)."""
+    if sys.platform == "win32":
+        return ("Wallpaper not changed", f"Windows did not take the wallpaper ({why[:150]}). The next track tries again.")
+    return (
+        "Wallpaper not changed",
+        f"{why[:150]}. Open Settings, Hyprland group, to see the wallpaper backend and pick another.",
+    )
+
+
 def _run_app(settings) -> int:
     # Before the poller starts: its first render sets the DPI awareness, and Qt
     # has to set it first (see QtHost). After the wizard: its Tk root is gone.
@@ -183,6 +217,8 @@ def _run_app(settings) -> int:
 
     art_cache = AlbumArtCache(album_art_dir())
     art_lock = threading.Lock()
+    # The poller may fail to set the first wallpaper before the tray exists.
+    notices = _Notices()
     poller = Poller(
         client=client,
         settings=settings,
@@ -192,6 +228,7 @@ def _run_app(settings) -> int:
         smtc_watcher=smtc_watcher,
         is_locked_fn=is_workstation_locked,
         track_index=TrackAlbumStore(track_index_file()),
+        on_wallpaper_unavailable=lambda why: notices.send(*_wallpaper_warning(why)),
     )
 
     share = ShareService(poller.on_screen, settings, art_cache, art_lock)
@@ -256,6 +293,7 @@ def _run_app(settings) -> int:
         on_open_share=qt_host.open_share,
         can_share=share.can_share,
     )
+    notices.attach(tray.notify)  # TrayApp itself holds it until the icon shows
     tray_thread = qt_host.run_tray_in_thread(tray.run)
     qt_host.exec()  # blocks until Exit or Restart ends the tray loop
     if tray_thread.is_alive():  # Qt ended on its own: take the tray icon down too

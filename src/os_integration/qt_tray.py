@@ -31,6 +31,7 @@ class _Bridge(QObject):
     image_changed = Signal(object)
     visibility_changed = Signal(bool)
     menu_changed = Signal()
+    notice = Signal(str, str)
 
 
 class QtTrayIcon:
@@ -65,6 +66,7 @@ class QtTrayIcon:
         self._bridge.image_changed.connect(lambda image: self._tray.setIcon(to_qicon(image)))
         self._bridge.visibility_changed.connect(self._tray.setVisible)
         self._bridge.menu_changed.connect(self._rebuild_menu)
+        self._bridge.notice.connect(lambda message, title: self._tray.showMessage(title, message))
         self._icon = icon
         self._visible = False
         self._bridge.image_changed.emit(icon)
@@ -94,6 +96,10 @@ class QtTrayIcon:
 
     def update_menu(self) -> None:
         self._bridge.menu_changed.emit()
+
+    def notify(self, message: str, title: Optional[str] = None) -> None:
+        """pystray.Icon.notify: a desktop notification from the icon."""
+        self._bridge.notice.emit(message, title or self.name)
 
     def run(self, setup: Optional[Callable] = None) -> None:
         """Blocks until stop(), like pystray's loop; Qt does the drawing."""
