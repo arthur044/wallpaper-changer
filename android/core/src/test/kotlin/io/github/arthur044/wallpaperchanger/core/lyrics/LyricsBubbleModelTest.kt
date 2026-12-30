@@ -42,12 +42,21 @@ class LyricsBubbleModelTest {
     }
 
     @Test
-    fun `it is allowed only when on, syncing, permitted and someone is looking`() {
-        assertTrue(lyricsBubbleAllowed(enabled = true, syncEnabled = true, canDrawOverlays = true, interactive = true))
-        assertFalse(lyricsBubbleAllowed(enabled = false, syncEnabled = true, canDrawOverlays = true, interactive = true))
-        assertFalse(lyricsBubbleAllowed(enabled = true, syncEnabled = false, canDrawOverlays = true, interactive = true))
-        assertFalse(lyricsBubbleAllowed(enabled = true, syncEnabled = true, canDrawOverlays = false, interactive = true))
-        assertFalse(lyricsBubbleAllowed(enabled = true, syncEnabled = true, canDrawOverlays = true, interactive = false))
+    fun `it is allowed only when on, syncing, permitted, someone is looking and the app is not on screen`() {
+        fun allowed(
+            enabled: Boolean = true,
+            syncEnabled: Boolean = true,
+            canDrawOverlays: Boolean = true,
+            interactive: Boolean = true,
+            appInForeground: Boolean = false,
+        ) = lyricsBubbleAllowed(enabled, syncEnabled, canDrawOverlays, interactive, appInForeground)
+        assertTrue(allowed())
+        assertFalse(allowed(enabled = false))
+        assertFalse(allowed(syncEnabled = false))
+        assertFalse(allowed(canDrawOverlays = false))
+        assertFalse(allowed(interactive = false))
+        // Over the app itself it would cover the switches (the bubble's own included).
+        assertFalse(allowed(appInForeground = true))
     }
 
     @Test

@@ -49,7 +49,8 @@ import kotlinx.coroutines.withContext
  * It lives in the container, not in SyncService (stopped in local mode) nor
  * in SyncController: it only reacts to whether syncing is on. Hidden by the
  * user (close target, or "Hide" in a notification), it stays hidden until the
- * next track.
+ * next track. It also steps aside while this app is on screen: it would
+ * cover the app's own switches.
  */
 class LyricsBubbles(
     private val context: Context,
@@ -57,6 +58,7 @@ class LyricsBubbles(
     private val playback: StateFlow<PlaybackTimeline?>,
     private val settings: Flow<Settings>,
     private val theme: StateFlow<PinnedTheme?>,
+    private val appInForeground: StateFlow<Boolean>,
     private val cache: SyncedLyricsCache,
     private val savePosition: suspend (BubblePosition) -> Unit,
     private val scope: CoroutineScope,
@@ -94,8 +96,11 @@ class LyricsBubbles(
 
     private data class Look(val settings: Settings, val theme: PinnedTheme?)
 
+    private data class Gate(val interactive: Boolean, val canDraw: Boolean, val hiddenFor: String?, val appInForeground: Boolean)
+
     private data class Inputs(
         val interactive: Boolean,
+        val appInForeground: Boolean,
         val canDraw: Boolean,
         val hiddenFor: String?,
         val look: Look,
@@ -121,9 +126,9 @@ class LyricsBubbles(
             )
         }.distinctUntilChanged()
         val look = combine(bubbleSettings, theme, ::Look)
-        val gate = combine(context.unlockedFlow(), canDrawOverlays, hiddenFor) { interactive, canDraw, hidden -> Triple(interactive, canDraw, hidden) }
-        combine(gate, look, onScreen, playback) { (interactive, canDraw, hidden), l, track, timeline ->
-            Inputs(interactive, canDraw, hidden, l, track, timeline)
+        val gate = combine(context.unlockedFlow(), canDrawOverlays, hiddenFor, appInForeground, ::Gate)
+        combine(gate, look, onScreen, playback) { g, l, track, timeline ->
+            Inputs(g.interactive, g.appInForeground, g.canDraw, g.hiddenFor, l, track, timeline)
         }.collectLatest { inputs ->
             // The permission may have changed while the phone was locked.
             if (inputs.interactive && !wasInteractive) {
@@ -136,7 +141,7 @@ class LyricsBubbles(
             val hidden = bubbleHiddenFor(inputs.hiddenFor, key)
             if (hidden != inputs.hiddenFor) hiddenFor.value = hidden
             val s = inputs.settings
-            if (hidden != null || !lyricsBubbleAllowed(s.lyricsBubble, s.syncEnabled, inputs.canDraw, inputs.interactive)) {
+            if (hidden != null || !lyricsBubbleAllowed(s.lyricsBubble, s.syncEnabled, inputs.canDraw, inputs.interactive, inputs.appInForeground)) {
                 draw(null, inputs)
                 return@collectLatest
             }

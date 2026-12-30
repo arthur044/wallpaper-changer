@@ -540,7 +540,7 @@ SyncEngine.onScreen + PlaybackSlot         ─┘     ├─ lyricsBubbleAllowed
 
 | Componente | Papel |
 |---|---|
-| `LyricsBubbleModel.kt` (`:core`) | Regras puras: `lyricsBubbleAllowed` (ligado, sync ligado, permissão de sobreposição, tela ligada e desbloqueada), `bubbleHiddenFor` (oculto até a próxima faixa), `lyricsBubbleLine` (só a linha atual e só tocando), `bubbleHideDelayMs` (`HIDE_GRACE_MS` = 1 s), tamanhos (`LyricsBubbleSize`), `snapBubble`/`placeBubble` (lado + fração da altura) e `overCloseTarget` |
+| `LyricsBubbleModel.kt` (`:core`) | Regras puras: `lyricsBubbleAllowed` (ligado, sync ligado, permissão de sobreposição, tela ligada e desbloqueada, app fora da tela), `bubbleHiddenFor` (oculto até a próxima faixa), `lyricsBubbleLine` (só a linha atual e só tocando), `bubbleHideDelayMs` (`HIDE_GRACE_MS` = 1 s), tamanhos (`LyricsBubbleSize`), `snapBubble`/`placeBubble` (lado + fração da altura) e `overCloseTarget` |
 | `LyricsBubbles` (`:app`) | Segue as entradas pelo tempo de vida do processo. Desenha só a linha atual e agenda o próximo desenho pelo `nextUpdateInMs` do quadro, como o widget. Expõe `shown` para a notificação do sync |
 | `LyricsBubble` (`:app`) | Views simples via `WindowManager` (`TYPE_APPLICATION_OVERLAY`, `FLAG_NOT_FOCUSABLE`), sem serviço em primeiro plano próprio. Arrastar encosta no lado mais próximo; tocar abre o app; soltar no ✕ (alvo embaixo, aparece durante o arraste) esconde. A largura acompanha a linha até o limite do tamanho; é recolocado depois de rotação. `show()` com linha, tamanho e cores iguais ao último não faz nada. Um `addView` recusado esconde o balão em vez de derrubar o processo |
 | `LyricsBubbleNotification` (`:app`) | Ação "Ocultar balão" (`LyricsBubbleHideReceiver`). No modo local, sem a notificação do sync, posta a própria enquanto o balão está na tela: silenciosa, importância mínima, canal `lyrics_bubble` |
@@ -935,8 +935,9 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
   - o compartilhar e o widget de letra têm caches separados: a mesma faixa pode gerar duas
     buscas no LRCLIB.
 - **Balão de letra (§2.7):**
-  - **em aberto (decisão do usuário):** com o próprio app em primeiro plano, o balão continua
-    na tela e cobre o interruptor dele;
+  - some enquanto a tela do próprio app está visível (entre `onStart` e `onStop` da
+    `MainActivity`), para não cobrir os interruptores dele; decidido em 2026-12-30. Falta
+    conferir no A71;
   - se a One UI mata o processo em horas com o balão na tela: não medido. Bateria: não medida;
   - a permissão "Sobrepor a outros apps" é restrita na Play Store; o app é distribuído pelo
     GitHub Releases;
@@ -955,7 +956,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
    Linux entra neste documento depois do merge.
 2. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
    bateria do widget de letra em horas e rodar os instrumentados no HEAD.
-3. **Balão de letra:** decidir se ele some com o app em primeiro plano (§5.2).
+3. **Balão de letra:** conferir no A71 que ele some com o app aberto e volta ao sair (§5.2).
 4. **Revisar este documento para #21–#37** (port Linux, cache atômico, exe do Windows, flakes,
    compartilhar capa).
 5. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no

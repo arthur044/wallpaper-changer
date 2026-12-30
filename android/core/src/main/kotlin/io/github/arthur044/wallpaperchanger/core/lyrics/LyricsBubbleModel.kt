@@ -32,11 +32,18 @@ data class LyricsBubbleLine(val text: String?)
 
 /**
  * Whether the bubble may be up at all: turned on, the sync on, the overlay
- * permission granted, and someone looking ([interactive]: screen on and
- * unlocked). When false nothing is drawn and no lyrics are looked up.
+ * permission granted, someone looking ([interactive]: screen on and
+ * unlocked), and this app not on screen ([appInForeground]: the bubble would
+ * cover its own switches, and the app shows the track itself). When false
+ * nothing is drawn and no lyrics are looked up.
  */
-fun lyricsBubbleAllowed(enabled: Boolean, syncEnabled: Boolean, canDrawOverlays: Boolean, interactive: Boolean): Boolean =
-    enabled && syncEnabled && canDrawOverlays && interactive
+fun lyricsBubbleAllowed(
+    enabled: Boolean,
+    syncEnabled: Boolean,
+    canDrawOverlays: Boolean,
+    interactive: Boolean,
+    appInForeground: Boolean,
+): Boolean = enabled && syncEnabled && canDrawOverlays && interactive && !appInForeground
 
 /**
  * The track the bubble stays hidden for, now that [track] is on screen: the
