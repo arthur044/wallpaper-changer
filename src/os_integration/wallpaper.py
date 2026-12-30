@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from src.config.paths import cache_dir
+from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 
 if sys.platform == "win32":
     import winreg
@@ -64,7 +65,7 @@ def _set_directly(absolute: str) -> None:
         _SPI_SETDESKWALLPAPER, 0, absolute, _SPIF_UPDATEINIFILE | _SPIF_SENDCHANGE
     )
     if not result:
-        raise OSError(f"SystemParametersInfoW failed to set wallpaper to {absolute}")
+        raise WallpaperUnavailable(f"SystemParametersInfoW failed to set wallpaper to {absolute}")
 
 
 def _set_with_fade(absolute: str) -> None:

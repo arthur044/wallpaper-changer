@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from src.config.paths import state_dir
+from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ def set_wallpaper(
     shell's own reveal animation."""
     link = background_link()
     if not link.parent.is_dir():
-        raise OSError(f"Omarchy's background link folder is missing ({link.parent}); is this Omarchy?")
+        raise WallpaperUnavailable(f"Omarchy's background link folder is missing ({link.parent}); is this Omarchy?")
     # As omarchy-theme-bg-set checks: a link to nothing leaves the lock screen bare.
     if not path.is_file():
         raise OSError(f"Wallpaper file does not exist: {path}")
