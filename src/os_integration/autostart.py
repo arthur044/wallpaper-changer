@@ -58,6 +58,12 @@ def _app_command() -> list:
     return command
 
 
+def app_command() -> list:
+    """The app's argv, as the autostart starts it (Linux: the venv's python
+    and main.py). Raises OSError for a path the session can't run."""
+    return _app_command()
+
+
 def _exec_argument(argument: str) -> str:
     """One Exec argument, as the Desktop Entry spec wants it: quoted, with
     ", `, $ and \\ escaped inside the quotes, then every \\ doubled because

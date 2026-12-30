@@ -191,7 +191,7 @@ exceção de paridade, porque o Android não tem bandeja.
 | Peça | Papel |
 |---|---|
 | Menu da bandeja (`TrayApp`) | `Settings...` (também o clique esquerdo no ícone, `default=True`), `Share cover...` (habilitado só com uma faixa no wallpaper, §2.9), `Pause`/`Resume`, o item do mascote (pendente, ver o topo), `Re-authenticate` (visível só com `AppStatus.ERROR`) e `Exit` (desabilitado durante uma atualização) |
-| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
+| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8), Hyprland (só no Linux: status, "Set up Hyprland..." e "Remove integration", §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
 | `StyleActions` (`style_actions.py`) | Lógica de estilo (fundo, blur, glow, moldura, cartão de vidro, transição). Sem Qt: altera a mesma `Settings` que o render lê, grava e pede o redesenho. Só age se o valor mudou |
 | `AppCommands` (`commands.py`) | Dataclass congelada de callbacks que a bandeja entrega à janela (`TrayApp.commands()`); as ações lentas (UAC, git, assistente, parada do Poller) rodam em thread própria e voltam na hora |
 | `QtHost.open_settings()` | Abre a janela na thread do Qt, por sinal do `_Bridge` |
@@ -710,6 +710,37 @@ com aspas e escapes do Desktop Entry. O uwsm do Omarchy roda essas entradas como
 systemd. Um caminho com `%`, `$`, `'`, `"`, `` ` `` ou `\` é recusado com erro: o gerador do systemd não consegue
 rodá-lo (verificado em 2026-10-01).
 
+**Integração com o Hyprland (`hyprland_config.py`, grupo "Hyprland" nas Configurações):** fora
+do Omarchy, o Hyprland não roda o autostart XDG sozinho nem sobe o daemon do wallpaper. O app
+escreve um arquivo só dele, sobrescrito por ele, que roda no login o daemon do backend
+(`awww-daemon`/`swww-daemon` ou `hyprpaper`; nada para o `swaybg`, que o próprio app sobe) e
+depois o app (o mesmo comando do autostart, com aspas de shell):
+
+| Config do usuário | Arquivo do app | Linha acrescentada |
+|---|---|---|
+| `~/.config/hypr/hyprland.lua` (Hyprland 0.56+; vence se os dois existem) | `wallpaper-changer.lua`: `hl.on("hyprland.start", ...)` com `hl.exec_cmd` | `pcall(function() ... dofile(p) end)`, só se o arquivo existe: um arquivo apagado ou quebrado não derruba a config |
+| `~/.config/hypr/hyprland.conf` (hyprlang) | `wallpaper-changer.conf`: `exec-once =` | `source = <caminho absoluto>`. Caminho com `#` ou `$` é recusado (comentário e variável no hyprlang) |
+
+- A linha (e um comentário-marcador antes dela) só entra no arquivo do usuário depois do OK na
+  janela, que mostra os comandos e as duas linhas. Antes, uma cópia
+  `hyprland.<ext>.bak.wallpaper-changer.<epoch>` fica ao lado. Nada mais no arquivo muda, e um
+  link (gerenciador de dotfiles) continua link: a escrita vai para o arquivo apontado.
+- "Remove integration" tira o marcador e a linha (outra cópia antes) e só então apaga o arquivo
+  do app: o `source =` do hyprlang nunca aponta para um arquivo ausente.
+- No start, com a linha presente, o arquivo do app é reescrito para o daemon seguir o backend
+  em uso. O comando do app continua o do "Set up" (guardado num comentário do arquivo): uma
+  cópia rodando de outro lugar (um worktree) não toma o login. Só um arquivo ausente (que
+  quebraria o `source =`) recebe o comando da cópia que está rodando. Sem a linha, nada é
+  tocado.
+- No Omarchy, o grupo só avisa que não há o que configurar, com os botões desligados.
+- O app pode subir duas vezes (exec do Hyprland e autostart XDG via uwsm/dex): o segundo acha o
+  lock de instância única e sai (`main`).
+- As regras de janela do widget e do mascote continuam em tempo de execução (com tamanho e
+  posição), fora do arquivo: a sintaxe estática mudou entre versões do Hyprland.
+- Verificado com `Hyprland --verify-config` 0.57 (2026-12-30): a linha Lua com o arquivo
+  presente, ausente e quebrado dá "config ok". O hyprlang não dá para verificar no 0.57 (ele lê
+  `-c` como Lua).
+
 **Bandeja (`QtTrayIcon`):** a barra do Omarchy mostra StatusNotifierItems, que o
 `QSystemTrayIcon` registra e os backends do pystray não (medido em 2026-10-01). O
 `QtTrayIcon` toma o lugar do `pystray.Icon` no `TrayApp`, com a parte da interface que ele
@@ -828,6 +859,8 @@ a especificação.
 | `~/.local/state/omarchy/current/background` | Link do Omarchy para o fundo (do Omarchy, não do app; sempre a partir de `$HOME`) | Trocado a cada render (§2.8) |
 | `$XDG_RUNTIME_DIR/SpotifyWallpaperEngine.lock` | Trava de instância única (`flock`) | Na partida |
 | `~/.config/autostart/SpotifyWallpaperEngine.desktop` | Autostart XDG | `--install-autostart` ou assistente |
+| `~/.config/hypr/wallpaper-changer.lua` ou `.conf` | Execs do login no Hyprland (do app, sobrescrito por ele) | Grupo Hyprland, com OK; reescrito no start se a linha está no `hyprland.*` |
+| `~/.config/hypr/hyprland.<ext>.bak.wallpaper-changer.<epoch>` | Cópia da config do usuário antes de cada mudança | Set up / Remove integration |
 | Secret Service (`SpotifyWallpaperEngine` / `default`) | Token OAuth do spotipy (JSON) | `KeyringCacheHandler` |
 
 Nas duas plataformas, a imagem de compartilhar capa vai para a pasta Imagens do usuário, só

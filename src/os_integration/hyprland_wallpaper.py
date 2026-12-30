@@ -120,6 +120,12 @@ class AwwwBackend(_FileBackend):
     def available(self) -> bool:
         return _wayland() and self._binary() is not None
 
+    @property
+    def daemon_command(self) -> Optional[str]:
+        """What Hyprland starts at login for it (hyprland_config)."""
+        binary = self._binary()
+        return f"{binary}-daemon" if binary else None
+
     def apply(self, path: Path, smooth: bool) -> None:
         absolute = self._check_file(path)
         binary = self._binary()
@@ -188,6 +194,8 @@ class HyprpaperBackend(_FileBackend):
 
     def available(self) -> bool:
         return _hyprland() and bool(self._which("hyprpaper")) and bool(self._which("hyprctl"))
+
+    daemon_command = "hyprpaper"
 
     def apply(self, path: Path, smooth: bool) -> None:
         absolute = self._check_file(path)

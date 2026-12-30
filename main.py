@@ -131,6 +131,19 @@ def main() -> int:
         instance_lock.release()  # same (main) thread that took it
 
 
+def _hyprland_integration(backend):
+    """Linux only: the app's own piece of Hyprland's config, refreshed at
+    start when the user's config loads it (hyprland_config)."""
+    if sys.platform == "win32":
+        return None
+    from src.os_integration.autostart import app_command
+    from src.os_integration.hyprland_config import HyprlandIntegration
+
+    integration = HyprlandIntegration(backend, app_command)
+    integration.refresh_on_start()
+    return integration
+
+
 def _run_app(settings) -> int:
     # Before the poller starts: its first render sets the DPI awareness, and Qt
     # has to set it first (see QtHost). After the wizard: its Tk root is gone.
@@ -145,8 +158,13 @@ def _run_app(settings) -> int:
         smtc_watcher.start()
     qt_host.attach_smtc(smtc_watcher)
     style = StyleActions(settings, save_settings, app_state.force_sync_event.set)
+    # Picked once, here: the render and the Hyprland group use the same one.
+    backend = detect_backend(wallpaper_backends(settings.wallpaper_backend))
+    hyprland = _hyprland_integration(backend)
     # Built on first open, on the Qt thread; the tray exists by then.
-    qt_host.attach_settings_window(lambda: SettingsWindow(settings, style, qt_host, tray.commands(), mascot=qt_host))
+    qt_host.attach_settings_window(
+        lambda: SettingsWindow(settings, style, qt_host, tray.commands(), mascot=qt_host, hyprland=hyprland)
+    )
 
     try:
         client = _build_client(settings)
@@ -169,7 +187,7 @@ def _run_app(settings) -> int:
         client=client,
         settings=settings,
         app_state=app_state,
-        render_fn=_make_render_fn(settings, album_tint, art_cache, art_lock),
+        render_fn=_make_render_fn(settings, album_tint, art_cache, art_lock, backend),
         reauth_fn=reauth,
         smtc_watcher=smtc_watcher,
         is_locked_fn=is_workstation_locked,

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QRadioButton,
     QScrollArea,
@@ -40,9 +41,11 @@ class SettingsWindow(QWidget):
         lyrics: LyricsWidgetControls,
         commands: AppCommands,
         mascot: Optional[MascotControls] = None,
+        hyprland=None,
     ) -> None:
         super().__init__()
         self._mascot = mascot
+        self._hyprland = hyprland
         self._settings = settings
         self._style = style
         self._lyrics = lyrics
@@ -65,6 +68,8 @@ class SettingsWindow(QWidget):
         layout.addWidget(self._build_lyrics_box())
         if mascot is not None:
             layout.addWidget(self._build_mascot_box(mascot))
+        if hyprland is not None:
+            layout.addWidget(self._build_hyprland_box())
         layout.addWidget(self._build_app_box())
         layout.addStretch(1)
         self._timer = QTimer(self)
@@ -143,6 +148,56 @@ class SettingsWindow(QWidget):
         row.addStretch(1)
         layout.addLayout(row)
         return box
+
+    def _build_hyprland_box(self) -> QGroupBox:
+        """Linux: the app's own piece of Hyprland's config. The user's config
+        is only changed after an OK here, and the same box takes it back out."""
+        box = QGroupBox("Hyprland")
+        layout = QVBoxLayout(box)
+        self._hyprland_status = QLabel()
+        self._hyprland_status.setWordWrap(True)
+        layout.addWidget(self._hyprland_status)
+        row = QHBoxLayout()
+        self._hyprland_set_up = self._button(row, "Set up Hyprland...", self._set_up_hyprland)
+        self._hyprland_remove = self._button(row, "Remove integration", self._remove_hyprland)
+        row.addStretch(1)
+        layout.addLayout(row)
+        self._show_hyprland_status()
+        return box
+
+    def _show_hyprland_status(self) -> None:
+        # Read on build and after a click, not on every refresh tick: it reads a file.
+        status = self._hyprland.status()
+        self._hyprland_status.setText(status.text)
+        self._hyprland_set_up.setEnabled(status.can_set_up)
+        self._hyprland_remove.setEnabled(status.can_remove)
+
+    def _set_up_hyprland(self) -> None:
+        answer = QMessageBox.question(
+            self, "Set up Hyprland", self._hyprland.describe_set_up(), QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel
+        )
+        if answer == QMessageBox.Yes:
+            self._hyprland_result(self._hyprland.set_up)
+
+    def _remove_hyprland(self) -> None:
+        answer = QMessageBox.question(
+            self,
+            "Remove integration",
+            "Take the app's line out of your Hyprland config (a copy is saved first) and delete the app's file?",
+            QMessageBox.Yes | QMessageBox.Cancel,
+            QMessageBox.Cancel,
+        )
+        if answer == QMessageBox.Yes:
+            self._hyprland_result(self._hyprland.remove)
+
+    def _hyprland_result(self, action) -> None:
+        try:
+            message = action()
+        except OSError as exc:
+            QMessageBox.warning(self, "Hyprland", f"It did not finish: {exc}")
+        else:
+            QMessageBox.information(self, "Hyprland", message)
+        self._show_hyprland_status()
 
     def _build_app_box(self) -> QGroupBox:
         box = QGroupBox(f"App {self._commands.version}".strip())

@@ -320,3 +320,10 @@ def test_a_timeout_is_a_failure_not_a_crash():
 
     with pytest.raises(WallpaperUnavailable):
         backend.apply(_drawn(backend), smooth=False)
+
+
+def test_what_hyprland_starts_at_login_for_each_backend():
+    assert AwwwBackend(which=_which("awww")).daemon_command == "awww-daemon"
+    assert AwwwBackend(which=_which("swww")).daemon_command == "swww-daemon"
+    assert HyprpaperBackend().daemon_command == "hyprpaper"
+    assert getattr(SwaybgBackend(), "daemon_command", None) is None, "the app starts swaybg itself"
