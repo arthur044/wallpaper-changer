@@ -94,7 +94,22 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt pyinstaller==6.22.3
 
+      # Pull requests reuse PyInstaller's cache from the last build of this
+      # branch (or main's). Main, which publishes, always builds clean (--clean
+      # empties what was restored) and saves the result for the next PRs.
+      - name: PyInstaller's cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build
+            ~\AppData\Local\pyinstaller
+          key: pyinstaller-${{ runner.os }}-${{ hashFiles('requirements.txt', 'scripts/build-exe.ps1') }}-${{ github.sha }}
+          restore-keys: |
+            pyinstaller-${{ runner.os }}-${{ hashFiles('requirements.txt', 'scripts/build-exe.ps1') }}-
+
       - name: Build the exe
+        env:
+          PYINSTALLER_REUSE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: ./scripts/build-exe.ps1
 
       - name: Smoke test the exe

@@ -19,10 +19,16 @@ $commit = (& git log -1 --format="%h %cs").Trim()
 if ($LASTEXITCODE -ne 0 -or -not $commit) { throw "Could not read the commit (is this a git checkout?)." }
 Set-Content -Path build_info.txt -Value $commit -NoNewline -Encoding ascii
 
+# --clean throws away PyInstaller's cache (build\ and its bincache) first. A
+# release build always starts clean; a pull request build may reuse the cache
+# the CI restored (PYINSTALLER_REUSE_CACHE=1), which skips re-analysing and
+# re-collecting what did not change.
+$clean = if ($env:PYINSTALLER_REUSE_CACHE -eq "1") { @() } else { @("--clean") }
+
 # The lock screen task runs elevated on every track change: it gets a small exe
 # of its own, packed inside the app (src/os_integration/lockscreen.py copies it
 # out). Built first so the app build can include it.
-& python -m PyInstaller --noconfirm --clean --onefile --windowed --name apply-lockscreen --paths . scripts\apply_lockscreen.py
+& python -m PyInstaller --noconfirm @clean --onefile --windowed --name apply-lockscreen --paths . scripts\apply_lockscreen.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller (apply-lockscreen) exited with $LASTEXITCODE" }
 if (-not (Test-Path "dist\apply-lockscreen.exe")) { throw "dist\apply-lockscreen.exe was not produced." }
 
@@ -30,8 +36,8 @@ if (-not (Test-Path "dist\apply-lockscreen.exe")) { throw "dist\apply-lockscreen
 # other from C, so PyInstaller can't see them: they are listed by hand. A miss
 # shows up as "SMTC watcher failed to start" in the log (the CI smoke test
 # greps for it). keyring finds its Windows backend through entry points.
-$arguments = @(
-    "--noconfirm", "--clean",
+$arguments = $clean + @(
+    "--noconfirm",
     "--onefile", "--windowed",
     "--name", "SpotifyWallpaperEngine",
     "--add-data", "build_info.txt;.",
