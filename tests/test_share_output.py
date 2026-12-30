@@ -3,6 +3,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from src.share import output
@@ -40,24 +41,22 @@ def test_pictures_dir_reads_xdg_user_dir(monkeypatch, tmp_path):
     assert output.pictures_dir() == tmp_path / "Imagens"
 
 
-def test_pictures_dir_falls_back_when_xdg_answers_home(monkeypatch):
+def _xdg_answers_home(*args, **kwargs):
+    return subprocess.CompletedProcess(args, 0, stdout=f"{Path.home()}\n", stderr="")
+
+
+def _xdg_is_missing(*args, **kwargs):
+    raise FileNotFoundError("xdg-user-dir")
+
+
+@pytest.mark.parametrize(
+    "xdg_run",
+    [_xdg_answers_home, _xdg_is_missing],
+    ids=["xdg answers home", "xdg-user-dir missing"],
+)
+def test_pictures_dir_falls_back_to_home_pictures_when_xdg_has_no_real_answer(monkeypatch, xdg_run):
     monkeypatch.setattr(output.sys, "platform", "linux")
-    monkeypatch.setattr(
-        output.subprocess,
-        "run",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=f"{Path.home()}\n", stderr=""),
-    )
-
-    assert output.pictures_dir() == Path.home() / "Pictures"
-
-
-def test_pictures_dir_falls_back_without_xdg_user_dir(monkeypatch):
-    monkeypatch.setattr(output.sys, "platform", "linux")
-
-    def missing(*args, **kwargs):
-        raise FileNotFoundError("xdg-user-dir")
-
-    monkeypatch.setattr(output.subprocess, "run", missing)
+    monkeypatch.setattr(output.subprocess, "run", xdg_run)
 
     assert output.pictures_dir() == Path.home() / "Pictures"
 

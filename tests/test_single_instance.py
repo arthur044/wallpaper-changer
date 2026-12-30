@@ -16,23 +16,22 @@ from src.os_integration.single_instance import (
 )
 
 
-def test_owned_mutex_is_acquired():
-    assert wait_outcome(WAIT_OBJECT_0) == "acquired"
-
-
-def test_mutex_left_by_a_dead_instance_is_acquired():
-    # The old instance exits (Restart) without releasing: Windows hands the
-    # mutex over as abandoned, which is still ours.
-    assert wait_outcome(WAIT_ABANDONED) == "acquired"
-
-
-def test_timeout_means_another_instance_is_running():
-    assert wait_outcome(WAIT_TIMEOUT) == "busy"
-
-
-def test_a_failed_wait_runs_anyway():
-    # A broken guard must not keep the app from starting.
-    assert wait_outcome(WAIT_FAILED) == "unguarded"
+@pytest.mark.parametrize(
+    ("wait_result", "outcome"),
+    [
+        (WAIT_OBJECT_0, "acquired"),
+        # The old instance exits (Restart) without releasing: Windows hands the
+        # mutex over as abandoned, which is still ours.
+        (WAIT_ABANDONED, "acquired"),
+        # Timeout: another instance is running.
+        (WAIT_TIMEOUT, "busy"),
+        # A broken guard must not keep the app from starting.
+        (WAIT_FAILED, "unguarded"),
+    ],
+    ids=["owned", "abandoned_by_a_dead_instance", "timeout_means_another_instance", "failed_wait_runs_anyway"],
+)
+def test_wait_outcome_maps_the_win32_wait_result(wait_result, outcome):
+    assert wait_outcome(wait_result) == outcome
 
 
 class _FakeApi:

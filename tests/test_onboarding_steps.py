@@ -71,14 +71,13 @@ def test_verify_connection_reports_the_playing_track(monkeypatch):
     assert outcome.artist_name == "Avenged Sevenfold"
 
 
-def test_verify_connection_treats_nothing_playing_as_success(monkeypatch):
-    monkeypatch.setattr(steps, "fetch_now_playing", lambda client: None)
-
-    assert steps.verify_connection(object()).result is steps.VerifyResult.NOTHING_PLAYING
-
-
-def test_verify_connection_treats_paused_as_nothing_playing(monkeypatch):
-    monkeypatch.setattr(steps, "fetch_now_playing", lambda client: _now_playing(is_playing=False))
+@pytest.mark.parametrize(
+    "now_playing",
+    [None, _now_playing(is_playing=False)],
+    ids=["nothing_playing", "paused"],
+)
+def test_verify_connection_treats_nothing_playing_or_paused_as_nothing_playing(monkeypatch, now_playing):
+    monkeypatch.setattr(steps, "fetch_now_playing", lambda client: now_playing)
 
     assert steps.verify_connection(object()).result is steps.VerifyResult.NOTHING_PLAYING
 

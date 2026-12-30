@@ -65,12 +65,6 @@ def test_it_shows_the_saved_choices(app, tmp_path):
     assert dialog._custom.isEnabled()
 
 
-def test_custom_controls_are_off_in_the_wallpaper_style(app, tmp_path):
-    dialog, *_ = _dialog(app, tmp_path)
-
-    assert not dialog._custom.isEnabled()
-
-
 def test_buttons_are_disabled_without_a_track(app, tmp_path):
     dialog, *_ = _dialog(app, tmp_path, service=_Service(on_screen=False))
 
@@ -113,8 +107,10 @@ def test_picking_a_format_saves_it_and_draws_it(app, tmp_path):
     assert service.calls[-1] == ("square", "wallpaper")
 
 
-def test_picking_custom_enables_its_controls(app, tmp_path):
+def test_custom_controls_are_off_in_the_wallpaper_style_and_picking_custom_enables_them(app, tmp_path):
     dialog, settings, _, service = _dialog(app, tmp_path)
+
+    assert not dialog._custom.isEnabled()  # the wallpaper style is the default
 
     dialog._styles["custom"].click()
     dialog._render_timer.timeout.emit()

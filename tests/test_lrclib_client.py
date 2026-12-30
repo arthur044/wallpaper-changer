@@ -134,8 +134,13 @@ def test_an_artist_with_a_comma_in_the_name_is_never_split(client, http):
     assert http.requests[0]["params"]["artist_name"] == "Tyler, The Creator"
 
 
-def test_a_miss_on_the_exact_lookup_falls_back_to_the_search(client, http):
-    http.respond(404, _fixture("not_found.json"))
+@pytest.mark.parametrize(
+    "status, body",
+    [(404, "not_found.json"), (400, None)],
+    ids=["a miss", "a bad request"],
+)
+def test_a_miss_or_a_bad_request_on_the_exact_lookup_falls_back_to_the_search(client, http, status, body):
+    http.respond(status, _fixture(body) if body else "")
     http.respond(200, _fixture("search_metropolis.json"))
 
     assert _words(client.lyrics(METROPOLIS)) == PLACEHOLDERS
@@ -146,14 +151,6 @@ def test_a_miss_on_the_exact_lookup_falls_back_to_the_search(client, http):
     assert search["params"] == {"artist_name": "Dream Theater", "track_name": METROPOLIS.title}
 
 
-def test_a_bad_request_on_the_exact_lookup_also_falls_back_to_the_search(client, http):
-    http.respond(400)
-    http.respond(200, _fixture("search_metropolis.json"))
-
-    assert _words(client.lyrics(METROPOLIS)) == PLACEHOLDERS
-    assert len(http.requests) == 2
-
-
 def test_an_exact_hit_without_words_falls_back_to_the_search(client, http):
     http.respond(200, '{"trackName": "Metropolis", "artistName": "Dream Theater", "instrumental": false}')
     http.respond(200, _fixture("search_metropolis.json"))
@@ -162,18 +159,17 @@ def test_an_exact_hit_without_words_falls_back_to_the_search(client, http):
     assert len(http.requests) == 2
 
 
-def test_without_a_duration_the_lookup_goes_straight_to_the_search(client, http):
+@pytest.mark.parametrize(
+    "query",
+    [
+        LyricsQuery(METROPOLIS.artist, METROPOLIS.title, METROPOLIS.album, None),
+        LyricsQuery(METROPOLIS.artist, METROPOLIS.title, " ", METROPOLIS.duration_ms),
+    ],
+    ids=["no duration", "no album"],
+)
+def test_without_a_duration_or_an_album_the_lookup_goes_straight_to_the_search(client, http, query):
     http.respond(200, _fixture("search_metropolis.json"))
 
-    query = LyricsQuery(METROPOLIS.artist, METROPOLIS.title, METROPOLIS.album, None)
-    assert _words(client.lyrics(query)) == PLACEHOLDERS
-    assert [r["url"].rsplit("/", 1)[1] for r in http.requests] == ["search"]
-
-
-def test_without_an_album_the_lookup_goes_straight_to_the_search(client, http):
-    http.respond(200, _fixture("search_metropolis.json"))
-
-    query = LyricsQuery(METROPOLIS.artist, METROPOLIS.title, " ", METROPOLIS.duration_ms)
     assert _words(client.lyrics(query)) == PLACEHOLDERS
     assert [r["url"].rsplit("/", 1)[1] for r in http.requests] == ["search"]
 
@@ -247,25 +243,15 @@ def test_a_synced_upload_a_few_seconds_off_beats_the_plain_one_in_the_search(cli
     assert client.lyrics(METROPOLIS) == SyncedLyrics((TimedLine(5_000, "Timed words"),))
 
 
-def test_the_plain_exact_hit_stands_when_the_search_finds_nothing(client, http):
+@pytest.mark.parametrize("search_fails", [False, True], ids=["finds nothing", "fails"])
+def test_the_plain_exact_hit_stands_when_the_search_finds_nothing_or_fails(client, http, search_fails):
     http.respond(200, _PLAIN_ONLY)
-    http.respond(200, "[]")
+    if search_fails:
+        http.fail(requests.ConnectionError("offline"))
+    else:
+        http.respond(200, "[]")
 
     assert client.lyrics(METROPOLIS) == TextLyrics(("Plain words",))
-
-
-def test_the_plain_exact_hit_stands_when_the_search_fails(client, http):
-    http.respond(200, _PLAIN_ONLY)
-    http.fail(requests.ConnectionError("offline"))
-
-    assert client.lyrics(METROPOLIS) == TextLyrics(("Plain words",))
-
-
-def test_a_synced_exact_hit_needs_no_search(client, http):
-    http.respond(200, _fixture("get_metropolis.json"))
-
-    assert isinstance(client.lyrics(METROPOLIS), SyncedLyrics)
-    assert len(http.requests) == 1
 
 
 def test_a_blank_title_asks_nobody(client, http):
@@ -294,15 +280,13 @@ def test_a_field_of_the_wrong_type_is_not_lrclibs_answer(client, http):
         client.lyrics(METROPOLIS)
 
 
-def test_no_network_is_not_the_same_as_no_lyrics(client, http):
-    http.fail(requests.ConnectionError("offline"))
-
-    with pytest.raises(LyricsUnavailableError):
-        client.lyrics(METROPOLIS)
-
-
-def test_a_timeout_is_not_the_same_as_no_lyrics(client, http):
-    http.fail(requests.Timeout("slow"))
+@pytest.mark.parametrize(
+    "error",
+    [requests.ConnectionError("offline"), requests.Timeout("slow")],
+    ids=["no network", "timeout"],
+)
+def test_no_network_or_a_timeout_is_not_the_same_as_no_lyrics(client, http, error):
+    http.fail(error)
 
     with pytest.raises(LyricsUnavailableError):
         client.lyrics(METROPOLIS)

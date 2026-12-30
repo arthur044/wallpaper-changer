@@ -2,6 +2,8 @@ import sys
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from src.os_integration import app_version
 from src.os_integration.app_version import AppVersion, read_version, version_label
 
@@ -51,12 +53,13 @@ def test_unexpected_output_is_an_unknown_version():
     assert read_version(Path("C:/app"), run=lambda cmd, **kw: _completed("garbage")) is None
 
 
-def test_label_shows_commit_and_date():
-    assert version_label(AppVersion("f93217c", "2026-09-29")) == "f93217c (2026-09-29)"
-
-
-def test_label_of_an_unknown_version():
-    assert version_label(None) == "Unknown version"
+@pytest.mark.parametrize(
+    "version, expected",
+    [(AppVersion("f93217c", "2026-09-29"), "f93217c (2026-09-29)"), (None, "Unknown version")],
+    ids=["commit and date", "unknown version"],
+)
+def test_label_shows_commit_and_date_or_unknown(version, expected):
+    assert version_label(version) == expected
 
 
 def test_this_checkout_has_a_version():
