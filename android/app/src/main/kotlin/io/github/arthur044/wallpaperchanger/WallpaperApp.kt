@@ -184,6 +184,13 @@ class AppContainer(app: Application) {
     val lyrics = LyricsPrefetch(LyricsSlot(lrclib))
 
     /**
+     * Synced lyrics, one LRCLIB lookup per track, shared by everything that
+     * follows the line being sung (the widget; the floating bubble), so they
+     * never ask twice for the same track.
+     */
+    private val syncedLyrics = SyncedLyricsCache(lrclib::syncedLyrics, appScope)
+
+    /**
      * The synced lyrics widget (Android only). It follows the track on the
      * wallpaper and the session's position; its LRCLIB lookups are its own,
      * once per track, never the SyncEngine's.
@@ -194,7 +201,7 @@ class AppContainer(app: Application) {
         playback = playback,
         settings = settings.settings,
         theme = pinnedTheme.theme,
-        cache = SyncedLyricsCache(lrclib::syncedLyrics, appScope),
+        cache = syncedLyrics,
     )
 
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
