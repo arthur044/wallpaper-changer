@@ -8,21 +8,6 @@ name: Android debug
 on:
   push:
     branches-ignore: [main]
-    # A push that only touches the desktop app or the docs builds the same APK
-    # as before: no pre-release for it. A branch that also changes android/
-    # (or anything not listed) still gets one on that push.
-    paths-ignore:
-      - main.py
-      - requirements.txt
-      - pytest.ini
-      - src/**
-      - tests/**
-      - scripts/**
-      - docs/**
-      - "**.md"
-      - .github/workflows/windows.yml
-      - .github/workflows/linux.yml
-      - .github/workflows/debug-cleanup.yml
   workflow_dispatch:
 
 permissions:
@@ -34,13 +19,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Which pushes need an APK. Not a paths-ignore on the trigger: main's branch
+  # protection requires the "debug" check, and a workflow that doesn't run
+  # reports nothing, which blocks the merge. A push that only touches the
+  # desktop app, the docs or the desktop workflows builds the same APK as
+  # before: check, build and publish are skipped and "debug" still passes.
+  changes:
+    if: github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.diff.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A new branch (or a dispatch) has no usable "before": compare with main.
+          if [ "${{ github.event_name }}" = push ] && [ -n "$BEFORE" ] && ! [[ "$BEFORE" =~ ^0+$ ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            base="$BEFORE"
+          else
+            base="$(git merge-base origin/main HEAD)"
+          fi
+          android=false
+          while IFS= read -r file; do
+            case "$file" in
+              main.py|requirements.txt|pytest.ini|src/*|tests/*|scripts/*|docs/*|*.md) ;;
+              .github/workflows/windows.yml|.github/workflows/linux.yml|.github/workflows/debug-cleanup.yml) ;;
+              *) android=true; echo "needs an APK: $file"; break ;;
+            esac
+          done < <(git diff --name-only "$base" HEAD)
+          [ "${{ github.event_name }}" = workflow_dispatch ] && android=true
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "android=$android (compared with $base)"
+
   # Tests/lint and the APK build run side by side; publish needs both, so a
   # branch whose tests fail still gets no pre-release. As one job they ran
   # back to back (~2 min of tests and lint, then ~1 min of assemble), which
   # made this the slowest workflow on a pull request once the desktop tests
   # moved beside the exe build.
   check:
-    if: github.ref_name != 'main'
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -65,7 +89,8 @@ jobs:
         run: ./gradlew :app:printVersion :core:test :app:testDebugUnitTest :app:lintDebug
 
   build:
-    if: github.ref_name != 'main'
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -118,7 +143,6 @@ jobs:
 
   publish:
     needs: [check, build]
-    if: github.ref_name != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -146,3 +170,19 @@ jobs:
             --notes "Debug build $VERSION_NAME of branch \`$GITHUB_REF_NAME\`.
 
           $(git log -1 --format=%B)"
+
+  # The check main's branch protection requires. Passes when every job above
+  # passed or was skipped for a push that needs no APK; fails otherwise.
+  debug:
+    needs: [changes, check, build, publish]
+    if: always() && github.ref_name != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in success|skipped) ;; *) exit 1 ;; esac
+          done
