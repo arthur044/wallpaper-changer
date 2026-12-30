@@ -167,7 +167,7 @@ def test_the_last_step_offers_the_options_of_the_platform(wizard, monkeypatch, p
 
 @pytest.mark.parametrize(
     "omarchy, text",
-    [(True, "A tela de bloqueio do Omarchy já mostra o wallpaper"), (False, "No hyprlock, é o path do background")],
+    [(True, "A tela de bloqueio do Omarchy já mostra o wallpaper"), (False, "No hyprlock, é o caminho do background")],
 )
 def test_on_linux_the_last_step_says_whether_the_lock_screen_follows(wizard, monkeypatch, omarchy, text):
     from src.onboarding import wizard as wizard_module

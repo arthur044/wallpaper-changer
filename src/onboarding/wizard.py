@@ -69,7 +69,7 @@ def _linux_lock_screen_note(settings: Settings) -> str:
         return "A tela de bloqueio do Omarchy já mostra o wallpaper: não há nada a ligar."
     return (
         "A tela de bloqueio continua com o fundo dela: o app só troca o da área de trabalho. "
-        "No hyprlock, é o path do background no hyprlock.conf."
+        "No hyprlock, é o caminho do background no hyprlock.conf."
     )
 
 
