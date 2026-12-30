@@ -54,12 +54,19 @@ class LyricsBubble(
     private var closeTarget: View? = null
     private var size: LyricsBubbleSize = LyricsBubbleSize.DEFAULT
     private var dragging = false
+    private var lastLook: Look? = null
+
+    private data class Look(val line: String?, val size: LyricsBubbleSize, val background: Int, val textColor: Int)
 
     val isShown: Boolean get() = root != null
 
     /** Shows [line] (null: a break, drawn as ♪) on [background]/[textColor]. False if the window could not be added. */
     fun show(line: String?, size: LyricsBubbleSize, background: Int, textColor: Int): Boolean {
+        val look = Look(line, size, background, textColor)
+        // Inputs come in bursts: the same look again is not worth a setText (and a layout pass).
+        if (root != null && look == lastLook) return true
         val shown = root ?: create(size) ?: return false
+        lastLook = look
         if (size != this.size) resize(size)
         text?.apply {
             this.text = line ?: context.getString(R.string.lyrics_widget_break)
@@ -70,6 +77,7 @@ class LyricsBubble(
     }
 
     fun hide() {
+        lastLook = null
         hideCloseTarget()
         root?.let { remove(it) }
         root = null

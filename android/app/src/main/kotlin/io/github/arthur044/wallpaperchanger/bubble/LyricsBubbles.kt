@@ -13,6 +13,7 @@ import io.github.arthur044.wallpaperchanger.core.lyrics.LyricsQuery
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsState
 import io.github.arthur044.wallpaperchanger.core.lyrics.bubbleHiddenFor
+import io.github.arthur044.wallpaperchanger.core.lyrics.bubbleHideDelayMs
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsBubbleAllowed
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsBubbleLine
 import io.github.arthur044.wallpaperchanger.core.lyrics.lyricsWidgetFrame
@@ -156,7 +157,15 @@ class LyricsBubbles(
         }
         while (true) {
             val frame = lyricsWidgetFrame(access, same, timeline, lyrics ?: SyncedLyricsState.Loading, SystemClock.elapsedRealtime())
-            draw(lyricsBubbleLine(frame, timeline), inputs)
+            val line = lyricsBubbleLine(frame, timeline)
+            if (line == null) {
+                // Seeks and track changes pass through PAUSED/BUFFERING: if PLAYING comes
+                // back within the grace, collectLatest cancels this and the bubble never leaves.
+                delay(bubbleHideDelayMs(_shown.value))
+                draw(null, inputs)
+                return
+            }
+            draw(line, inputs)
             delay(frame.nextUpdateInMs ?: return)
         }
     }

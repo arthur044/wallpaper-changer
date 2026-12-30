@@ -56,6 +56,20 @@ fun lyricsBubbleLine(frame: LyricsWidgetFrame, timeline: PlaybackTimeline?): Lyr
     return LyricsBubbleLine(view.current?.takeIf { it.isNotEmpty() })
 }
 
+/**
+ * How long to wait before taking the bubble down because there is no line to
+ * show (paused, no lyrics, a frame that is not lines). A seek, a track change
+ * or buffering passes through PAUSED or BUFFERING for an instant: waiting
+ * keeps the bubble from blinking, and a new emission cancels the wait. Not
+ * [shown], there is nothing to take down: 0. The gates (locked, no
+ * permission, sync off, hidden by the user) do not go through here; they
+ * hide it at once.
+ */
+fun bubbleHideDelayMs(shown: Boolean): Long = if (shown) HIDE_GRACE_MS else 0L
+
+/** About the length of a seek or a track change in the session. */
+const val HIDE_GRACE_MS = 1_000L
+
 @Serializable
 enum class BubbleSide {
     @SerialName("left") LEFT,

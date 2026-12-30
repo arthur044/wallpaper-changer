@@ -51,6 +51,12 @@ class LyricsBubbleModelTest {
     }
 
     @Test
+    fun `with no line, a bubble on screen waits before going, one not shown does not`() {
+        assertEquals(HIDE_GRACE_MS, bubbleHideDelayMs(shown = true))
+        assertEquals(0L, bubbleHideDelayMs(shown = false))
+    }
+
+    @Test
     fun `hidden for one track, it comes back on the next`() {
         assertEquals("a::one", bubbleHiddenFor("a::one", "a::one"))
         assertNull(bubbleHiddenFor("a::one", "a::two"))
