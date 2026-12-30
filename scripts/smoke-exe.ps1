@@ -10,7 +10,11 @@
 #>
 param(
     [string]$Exe = "dist\SpotifyWallpaperEngine.exe",
-    [int]$Seconds = 25
+    [int]$Seconds = 25,
+    # After the app reaches the Spotify login (the furthest a fake client id
+    # gets), how long it must stay up: the SMTC watcher starts before the
+    # login and logs its failure within this.
+    [int]$Grace = 5
 )
 $ErrorActionPreference = "Stop"
 
@@ -22,13 +26,25 @@ New-Item -ItemType Directory -Force $configDir | Out-Null
 New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
 '{"client_id": "' + ("0" * 32) + '"}' | Set-Content (Join-Path $configDir "config.json") -Encoding ascii
 
+$log = Join-Path $env:LOCALAPPDATA "SpotifyWallpaperEngine\logs\app.log"
+function Read-Log { if (Test-Path $log) { Get-Content $log -Raw } else { "" } }
+
+# Not a fixed sleep: the app is done starting once it opens the Spotify login
+# (SMTC and the rest start before it), usually well under the old 25 s wait.
+# $Seconds stays the ceiling for an app that never gets there.
 $process = Start-Process -FilePath (Resolve-Path $Exe) -PassThru
-Start-Sleep -Seconds $Seconds
+$deadline = (Get-Date).AddSeconds($Seconds)
+while ((Get-Date) -lt $deadline -and -not $process.HasExited) {
+    if ((Read-Log) -match "accounts\.spotify\.com/authorize") {
+        Start-Sleep -Seconds $Grace
+        break
+    }
+    Start-Sleep -Milliseconds 500
+}
 $alive = -not $process.HasExited
 if ($alive) { Stop-Process -Id $process.Id -Force }
 
-$log = Join-Path $env:LOCALAPPDATA "SpotifyWallpaperEngine\logs\app.log"
-$text = if (Test-Path $log) { Get-Content $log -Raw } else { "" }
+$text = Read-Log
 Write-Host "---- app.log ----"
 Write-Host $text
 Write-Host "-----------------"
