@@ -163,3 +163,23 @@ def test_the_last_step_offers_the_options_of_the_platform(wizard, monkeypatch, p
     wizard._render_options()
 
     assert _option_labels(wizard) == expected
+
+
+@pytest.mark.parametrize(
+    "omarchy, text",
+    [(True, "A tela de bloqueio do Omarchy já mostra o wallpaper"), (False, "No hyprlock, é o caminho do background")],
+)
+def test_on_linux_the_last_step_says_whether_the_lock_screen_follows(wizard, monkeypatch, omarchy, text):
+    from src.onboarding import wizard as wizard_module
+    from src.os_integration import lockscreen
+
+    monkeypatch.setattr(wizard_module.sys, "platform", "linux")
+    monkeypatch.setattr(lockscreen.sys, "platform", "linux")
+    monkeypatch.setattr(lockscreen, "omarchy_shows_the_wallpaper", lambda settings: omarchy)
+    for child in wizard._body.winfo_children():
+        child.destroy()
+
+    wizard._render_options()
+
+    texts = [child.cget("text") for child in wizard._body.winfo_children() if "text" in child.keys()]
+    assert any(text in t for t in texts)
