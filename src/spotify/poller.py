@@ -390,7 +390,7 @@ class Poller:
             self._last_rendered = now_playing
             if not self._wallpaper_unavailable_logged:
                 self._wallpaper_unavailable_logged = True
-                logger.warning("Wallpaper not set, this system takes none from the app: %s", exc)
+                logger.warning("Wallpaper not applied by the system (will retry on next track or Sync now): %s", exc)
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
             self._last_render_failed = True
             logger.exception("Render pipeline failed: %s", exc)

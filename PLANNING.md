@@ -74,7 +74,10 @@ Invariantes nas duas plataformas:
   ser buscado de novo. Isso não vale quando o sistema recusa o wallpaper
   (`WallpaperUnavailable`, ex.: Linux sem Omarchy). Nesse caso, a faixa conta como desenhada:
   não é esquecida nem redesenhada a cada ciclo, e o aviso vai ao log uma vez (de novo só
-  depois de um wallpaper aplicado). Um Sync now tenta de novo.
+  depois de um wallpaper aplicado). Um Sync now tenta de novo. No Windows, um
+  `SystemParametersInfoW` recusado deixa o wallpaper velho até a próxima faixa ou o Sync now.
+  A atualização da tela de bloqueio (`lockscreen.request_update`, que roda depois do
+  `set_wallpaper`) também fica para depois.
 
 ### 2.2 Desktop: componentes e threads
 

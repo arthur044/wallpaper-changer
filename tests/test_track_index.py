@@ -203,7 +203,7 @@ def test_a_system_that_takes_no_wallpaper_is_logged_once(monkeypatch, tmp_path, 
         )
         poller._run_one_cycle()
 
-    lines = [r for r in caplog.records if "Wallpaper not set" in r.getMessage()]
+    lines = [r for r in caplog.records if "Wallpaper not applied" in r.getMessage()]
     assert len(lines) == 1
     assert not [r for r in caplog.records if "Render pipeline failed" in r.getMessage()]
 
