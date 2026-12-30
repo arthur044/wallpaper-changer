@@ -1,3 +1,5 @@
+import pytest
+
 from src.onboarding.state import (
     STEP_ORDER,
     OnboardingStep,
@@ -13,12 +15,9 @@ from src.onboarding.state import (
 _VALID = "0123456789abcdef0123456789abcdef"
 
 
-def test_valid_client_id_accepts_32_hex_chars():
-    assert is_valid_client_id(_VALID) is True
-
-
-def test_valid_client_id_is_case_insensitive():
-    assert is_valid_client_id(_VALID.upper()) is True
+@pytest.mark.parametrize("client_id", [_VALID, _VALID.upper()], ids=["lowercase", "uppercase"])
+def test_valid_client_id_accepts_32_hex_chars_in_any_case(client_id):
+    assert is_valid_client_id(client_id) is True
 
 
 def test_client_id_is_trimmed_before_validation():

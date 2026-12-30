@@ -54,23 +54,15 @@ def test_each_wallpaper_gets_a_new_file_in_the_state_dir(home):
     assert first.parent == home / ".local" / "state" / paths.APP_NAME / "wallpaper"
 
 
-def test_the_link_points_at_the_new_wallpaper_and_the_shell_is_told(home):
+@pytest.mark.parametrize("smooth, verb", [(False, "setInstant"), (True, "set")], ids=["instant", "smooth_uses_the_shells_reveal_animation"])
+def test_the_link_points_at_the_new_wallpaper_and_the_shell_is_told(home, smooth, verb):
     shell = Shell()
     path = _wallpaper()
 
-    omarchy_wallpaper.set_wallpaper(path, run=shell)
+    omarchy_wallpaper.set_wallpaper(path, smooth=smooth, run=shell)
 
     assert os.readlink(_link(home)) == str(path.resolve())
-    assert shell.calls == [["omarchy-shell", "background", "setInstant", str(path.resolve())]]
-
-
-def test_smooth_uses_the_shells_reveal_animation(home):
-    shell = Shell()
-    path = _wallpaper()
-
-    omarchy_wallpaper.set_wallpaper(path, smooth=True, run=shell)
-
-    assert shell.calls[0][2] == "set"
+    assert shell.calls == [["omarchy-shell", "background", verb, str(path.resolve())]]
 
 
 def test_the_themes_background_link_is_replaced_and_the_theme_file_kept(home):

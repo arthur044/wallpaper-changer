@@ -20,19 +20,14 @@ class ScreenFramesTest {
     }
 
     @Test
-    fun `each screen gets the frame drawn for its own shape`() {
+    fun `each screen gets the frame drawn for its own shape, even at another size`() {
         val frames = ScreenFrames.empty<String>().with(closed, "t1").with(open, "t1")
 
         assertEquals("closed", frames.bestFor(904, 2316))
         assertEquals("open", frames.bestFor(2176, 1812))
         assertEquals("open", frames.bestFor(1812, 2176))
-    }
-
-    @Test
-    fun `the surface need not match the canvas exactly, only its shape`() {
-        // A launcher may ask for a surface wider or taller than the canvas.
-        val frames = ScreenFrames.empty<String>().with(closed, "t1").with(open, "t1")
-
+        // The surface need not match the canvas exactly, only its shape: a
+        // launcher may ask for a surface wider or taller than the canvas.
         assertEquals("closed", frames.bestFor(1080, 2400))
     }
 

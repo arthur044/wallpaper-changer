@@ -137,32 +137,29 @@ def _option_labels(wizard):
     return [child.cget("text") for child in wizard._body.winfo_children() if child.winfo_class() == "TCheckbutton"]
 
 
-def test_on_linux_the_last_step_offers_starting_with_the_session_and_no_lock_screen_task(wizard, monkeypatch):
+@pytest.mark.parametrize(
+    "platform, expected",
+    [
+        ("linux", ["Iniciar com a sessão"]),
+        (
+            "win32",
+            [
+                "Iniciar junto com o Windows",
+                "Sincronizar também a tela de bloqueio (pede permissão do Windows uma vez)",
+            ],
+        ),
+    ],
+    ids=["linux: session start only, no lock screen task", "windows: both options"],
+)
+def test_the_last_step_offers_the_options_of_the_platform(wizard, monkeypatch, platform, expected):
     from src.onboarding import wizard as wizard_module
     from src.os_integration import lockscreen
 
-    monkeypatch.setattr(wizard_module.sys, "platform", "linux")
-    monkeypatch.setattr(lockscreen.sys, "platform", "linux")
+    monkeypatch.setattr(wizard_module.sys, "platform", platform)
+    monkeypatch.setattr(lockscreen.sys, "platform", platform)
     for child in wizard._body.winfo_children():
         child.destroy()
 
     wizard._render_options()
 
-    assert _option_labels(wizard) == ["Iniciar com a sessão"]
-
-
-def test_on_windows_the_last_step_keeps_both_options(wizard, monkeypatch):
-    from src.onboarding import wizard as wizard_module
-    from src.os_integration import lockscreen
-
-    monkeypatch.setattr(wizard_module.sys, "platform", "win32")
-    monkeypatch.setattr(lockscreen.sys, "platform", "win32")
-    for child in wizard._body.winfo_children():
-        child.destroy()
-
-    wizard._render_options()
-
-    assert _option_labels(wizard) == [
-        "Iniciar junto com o Windows",
-        "Sincronizar também a tela de bloqueio (pede permissão do Windows uma vez)",
-    ]
+    assert _option_labels(wizard) == expected

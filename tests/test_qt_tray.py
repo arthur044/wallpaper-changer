@@ -4,6 +4,12 @@ import threading
 # No real tray or window during the tests; must be set before the QApplication exists.
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
+# Before pystray: tray.py forces pystray's dummy backend off Windows, as the app
+# does. Imported first, pystray picked the X backend, which needs a display
+# (DisplayNameError on a headless runner) and also made test_tray.py pass only
+# when this file ran before it.
+import src.os_integration.tray  # noqa: E402, F401
+
 import pystray  # noqa: E402
 import pytest  # noqa: E402
 from PIL import Image  # noqa: E402

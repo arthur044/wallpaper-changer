@@ -97,9 +97,18 @@ class SpotifyApiTest {
     }
 
     @Test
-    fun `429 carries the retry-after delay`() = runTest {
+    fun `429 carries the retry-after delay on both endpoints`() = runTest {
+        // albumTracks shares the currentlyPlaying error mapping.
         respond(429, headers = arrayOf("Retry-After" to "17"))
-        assertEquals(17.seconds, assertThrows<RateLimitedException> { api.currentlyPlaying() }.retryAfter)
+        assertEquals(
+            17.seconds,
+            assertThrows<RateLimitedException>("currentlyPlaying") { api.currentlyPlaying() }.retryAfter,
+        )
+        respond(429, headers = arrayOf("Retry-After" to "3"))
+        assertEquals(
+            3.seconds,
+            assertThrows<RateLimitedException>("albumTracks") { api.albumTracks("a1") }.retryAfter,
+        )
     }
 
     @Test
@@ -127,21 +136,15 @@ class SpotifyApiTest {
     }
 
     @Test
-    fun `server errors are transient`() = runTest {
+    fun `server errors, malformed bodies and an unreachable server are transient`() = runTest {
         respond(503)
-        assertThrows<TransientNetworkException> { api.currentlyPlaying() }
-    }
+        assertThrows<TransientNetworkException>("503 response") { api.currentlyPlaying() }
 
-    @Test
-    fun `a malformed body is transient`() = runTest {
         respond(200, "{ not json")
-        assertThrows<TransientNetworkException> { api.currentlyPlaying() }
-    }
+        assertThrows<TransientNetworkException>("malformed JSON body") { api.currentlyPlaying() }
 
-    @Test
-    fun `an unreachable server is transient`() = runTest {
         server.close()
-        assertThrows<TransientNetworkException> { api.currentlyPlaying() }
+        assertThrows<TransientNetworkException>("unreachable server") { api.currentlyPlaying() }
     }
 
     @Test
@@ -164,12 +167,6 @@ class SpotifyApiTest {
         val request = server.takeRequest()
         assertEquals("/v1/albums/a1/tracks", request.url.encodedPath)
         assertEquals("50", request.url.queryParameter("limit"))
-    }
-
-    @Test
-    fun `album tracks share the same error mapping`() = runTest {
-        respond(429, headers = arrayOf("Retry-After" to "3"))
-        assertEquals(3.seconds, assertThrows<RateLimitedException> { api.albumTracks("a1") }.retryAfter)
     }
 
     private class FakeTokens : AccessTokenProvider {

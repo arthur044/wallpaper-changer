@@ -7,16 +7,13 @@ from src.os_integration import session_lock
 from src.os_integration.session_lock import _desktop_name_indicates_locked
 
 
-def test_default_desktop_is_not_locked():
-    assert _desktop_name_indicates_locked("Default") is False
-
-
-def test_winlogon_desktop_is_locked():
-    assert _desktop_name_indicates_locked("Winlogon") is True
-
-
-def test_unreadable_desktop_name_is_treated_as_locked():
-    assert _desktop_name_indicates_locked(None) is True
+@pytest.mark.parametrize(
+    "name, locked",
+    [("Default", False), ("Winlogon", True), (None, True)],
+    ids=["default", "winlogon", "unreadable"],
+)
+def test_only_the_default_desktop_counts_as_unlocked(name, locked):
+    assert _desktop_name_indicates_locked(name) is locked
 
 
 def _check(returncode=None, error=None):
@@ -45,7 +42,7 @@ def test_a_check_that_fails_counts_as_unlocked(error):
     assert session_lock.is_omarchy_session_locked(_check(error=error)) is False
 
 
-def test_a_failing_check_is_logged_once_until_it_works_again(monkeypatch, caplog):
+def test_a_failing_or_undetermined_check_is_logged_once_until_it_works_again(monkeypatch, caplog):
     monkeypatch.setattr(session_lock, "_omarchy_check_failing", False)
     broken = _check(error=FileNotFoundError("no omarchy"))
 
@@ -57,15 +54,8 @@ def test_a_failing_check_is_logged_once_until_it_works_again(monkeypatch, caplog
 
     assert len([r for r in caplog.records if "session lock" in r.message]) == 2
 
-
-def test_off_windows_the_app_asks_omarchy(monkeypatch):
-    monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(session_lock, "is_omarchy_session_locked", lambda: True)
-
-    assert session_lock.is_workstation_locked() is True
-
-
-def test_an_undetermined_answer_is_logged_like_a_failure(monkeypatch, caplog):
+    # An undetermined answer (exit 2) is logged like a failure.
+    caplog.clear()
     monkeypatch.setattr(session_lock, "_omarchy_check_failing", False)
 
     with caplog.at_level("WARNING"):
@@ -73,3 +63,10 @@ def test_an_undetermined_answer_is_logged_like_a_failure(monkeypatch, caplog):
         assert session_lock.is_omarchy_session_locked(_check(2)) is False
 
     assert [r.message for r in caplog.records if "exit 2" in r.message] and len(caplog.records) == 1
+
+
+def test_off_windows_the_app_asks_omarchy(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(session_lock, "is_omarchy_session_locked", lambda: True)
+
+    assert session_lock.is_workstation_locked() is True

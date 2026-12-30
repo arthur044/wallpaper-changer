@@ -100,11 +100,13 @@ class SyncEngineTest {
     }
 
     @Test
-    fun `a track already on the wallpaper from before a restart is known too`() = runTest {
+    fun `a track already on the wallpaper from before a restart is not redrawn and is known too`() = runTest {
         memory.saved = "t1"
         val engine = engine()
         source.playing = { airbag }
         cycle(engine)
+        assertTrue(sink.shown.isEmpty())
+        assertEquals(SyncStatus.Showing(airbag), engine.status.value)
         source.playing = { null }
         cycle(engine)
 
@@ -301,18 +303,6 @@ class SyncEngineTest {
         engine.syncNow()
         runCurrent()
         assertEquals(1, source.calls)
-    }
-
-    @Test
-    fun `a track remembered from before a restart is not redrawn`() = runTest {
-        memory.saved = "t1"
-        val engine = engine()
-        source.playing = { airbag }
-
-        cycle(engine)
-
-        assertTrue(sink.shown.isEmpty())
-        assertEquals(SyncStatus.Showing(airbag), engine.status.value)
     }
 
     @Test

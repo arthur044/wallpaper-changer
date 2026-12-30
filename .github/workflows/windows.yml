@@ -43,9 +43,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  # The tests and the exe build run side by side: the build doesn't need the
+  # tests' result to start, only publish does (it needs both). One job
+  # holding both took ~3.5 min, the tests ~0.5 min of it in front of the build.
+  test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       # Actions pinned by commit: a moved tag must not reach the release job.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,17 +56,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-          cache: pip
+
+      # uv installs the same requirements several times faster than pip, and
+      # keeps its own wheel cache between runs (PySide6 alone is ~200 MB).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
 
       - name: Install
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller==6.22.3
+        run: uv pip install --system -r requirements.txt
 
       - name: Test
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q --ignore=tests/test_onboarding_wizard.py
+        run: python -m pytest -q -n auto --ignore=tests/test_onboarding_wizard.py
 
       # Tcl fails now and then to read its own init.tcl while the wizard's tests
       # open one Tk root after another (the flake PLANNING.md §5.2 records; the
@@ -78,6 +85,26 @@ jobs:
             echo "wizard tests failed (try $attempt of 3)"
           done
           exit 1
+
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      # uv installs the same requirements several times faster than pip, and
+      # keeps its own wheel cache between runs (PySide6 alone is ~200 MB).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
+
+      - name: Install
+        run: uv pip install --system -r requirements.txt pyinstaller==6.22.3
 
       - name: Build the exe
         run: ./scripts/build-exe.ps1
@@ -107,7 +134,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
+    # Never an exe whose tests failed.
+    needs: [test, build]
     # A pull request, even from a branch of this repo, never publishes.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

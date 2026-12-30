@@ -83,15 +83,12 @@ def test_get_timeline_is_none_before_any_read():
     assert SmtcWatcher().get_timeline() is None
 
 
-def test_wait_ready_returns_false_before_first_refresh():
+@pytest.mark.parametrize("refreshed", [False, True], ids=["false_before_first_refresh", "true_after_first_refresh"])
+def test_wait_ready_follows_the_first_refresh(refreshed):
     watcher = SmtcWatcher()
-    assert watcher.wait_ready(timeout=0.05) is False
-
-
-def test_wait_ready_returns_true_after_first_refresh():
-    watcher = SmtcWatcher()
-    watcher._first_refresh_done.set()
-    assert watcher.wait_ready(timeout=0.05) is True
+    if refreshed:
+        watcher._first_refresh_done.set()
+    assert watcher.wait_ready(timeout=0.05) is refreshed
 
 
 def _snapshot(title="T", artist="A", album_title="Alb", album_artist="AlbArtist", is_playing=True):
@@ -104,15 +101,12 @@ def _snapshot(title="T", artist="A", album_title="Alb", album_artist="AlbArtist"
     )
 
 
-def test_stable_key_is_deterministic():
-    assert _stable_key("A", "B") == _stable_key("A", "B")
-
-
 def test_stable_key_is_case_and_whitespace_insensitive():
     assert _stable_key("Some Artist", "Some Album") == _stable_key(" some artist ", " some album ")
 
 
-def test_stable_key_differs_for_different_input():
+def test_stable_key_is_deterministic_and_differs_for_different_input():
+    assert _stable_key("A", "B") == _stable_key("A", "B")
     assert _stable_key("A", "B") != _stable_key("A", "C")
 
 

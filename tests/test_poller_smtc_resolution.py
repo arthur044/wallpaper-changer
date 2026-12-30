@@ -132,7 +132,7 @@ def test_unresolved_track_upgrades_to_good_image_once_resolution_succeeds(monkey
     assert rendered[0].album_id == "real_album_1"
 
 
-def test_unresolved_track_is_logged_once_per_track(monkeypatch, caplog):
+def test_unresolved_track_is_logged_once_per_track_and_a_new_track_gets_its_own_line(monkeypatch, caplog):
     # The skip-without-render path used to be completely silent, so a frozen
     # wallpaper left no trace at all in the log. It must say so - but only
     # once per track, since this cycle repeats every poll_interval_seconds.
@@ -145,20 +145,12 @@ def test_unresolved_track_is_logged_once_per_track(monkeypatch, caplog):
         poller._run_one_cycle()
         poller._run_one_cycle()
 
-    assert rendered == []
-    unresolved = [r for r in caplog.records if "no Spotify art resolved yet" in r.message]
-    assert len(unresolved) == 1
-    assert "Mattel" in unresolved[0].getMessage()
+        assert rendered == []
+        unresolved = [r for r in caplog.records if "no Spotify art resolved yet" in r.message]
+        assert len(unresolved) == 1
+        assert "Mattel" in unresolved[0].getMessage()
 
-
-def test_each_unresolved_track_gets_its_own_log_line(monkeypatch, caplog):
-    monkeypatch.setattr(poller_module, "fetch_now_playing", lambda client: None)
-
-    poller, _ = _make_poller(monkeypatch, fallback_interval=9999.0)
-    poller._last_web_api_at = 0.0
-
-    with caplog.at_level(logging.INFO, logger="src.spotify.poller"):
-        poller._run_one_cycle()
+        # A different track gets its own line.
         poller._smtc._snapshot = _smtc_snapshot(title="Nobody")
         poller._run_one_cycle()
 

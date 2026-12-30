@@ -21,12 +21,13 @@ from src.spotify.client import NowPlaying
 _LAYOUT = ArtLayout(canvas_size=(400, 300), art_size=100, art_position=(150, 40))
 
 
-def test_text_color_for_background_picks_light_text_on_dark_bg():
-    assert _text_color_for_background((10, 10, 10)) == (245, 245, 245)
-
-
-def test_text_color_for_background_picks_dark_text_on_light_bg():
-    assert _text_color_for_background((240, 240, 240)) == (20, 20, 20)
+@pytest.mark.parametrize(
+    "background, expected",
+    [((10, 10, 10), (245, 245, 245)), ((240, 240, 240), (20, 20, 20))],
+    ids=["light text on a dark bg", "dark text on a light bg"],
+)
+def test_text_color_for_background_picks_text_that_contrasts_with_the_bg(background, expected):
+    assert _text_color_for_background(background) == expected
 
 
 def test_truncate_to_width_leaves_short_text_untouched():
@@ -141,23 +142,19 @@ def _text_band_sums(image: Image.Image):
     return [sum(image.getpixel((x, y))) for x in range(40, 360) for y in range(top, 300)]
 
 
-def test_text_color_follows_what_is_behind_the_text_not_the_corner(tmp_path):
+@pytest.mark.parametrize("band_is_light", [True, False], ids=["white band, black corner", "dark band, white corner"])
+def test_text_color_follows_what_is_behind_the_text_not_the_corner(tmp_path, band_is_light):
     # A black corner used to decide the text color; the text sits on white.
-    base = Image.new("RGB", _LAYOUT.canvas_size, (255, 255, 255))
-    base.paste((0, 0, 0), (0, 0, 20, 20))
+    band, corner = ((255, 255, 255), (0, 0, 0)) if band_is_light else ((10, 10, 10), (255, 255, 255))
+    base = Image.new("RGB", _LAYOUT.canvas_size, band)
+    base.paste(corner, (0, 0, 20, 20))
 
-    result = _render_on(tmp_path, base)
+    sums = _text_band_sums(_render_on(tmp_path, base))
 
-    assert min(_text_band_sums(result)) < 3 * 100, "text on a white band should be dark"
-
-
-def test_text_on_a_dark_band_is_light_even_with_a_white_corner(tmp_path):
-    base = Image.new("RGB", _LAYOUT.canvas_size, (10, 10, 10))
-    base.paste((255, 255, 255), (0, 0, 20, 20))
-
-    result = _render_on(tmp_path, base)
-
-    assert max(_text_band_sums(result)) > 3 * 200, "text on a dark band should be light"
+    if band_is_light:
+        assert min(sums) < 3 * 100, "text on a white band should be dark"
+    else:
+        assert max(sums) > 3 * 200, "text on a dark band should be light"
 
 
 def _png_bytes(image: Image.Image) -> bytes:

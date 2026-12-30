@@ -12,6 +12,15 @@ on:
 permissions:
   contents: write
 
+# Deleting many branches at once starts one run per branch, and every run
+# walks the same release list: in parallel they raced to delete the same
+# release and all but one failed ("release not found", 28 of 29 runs on
+# 2026-12-21). One at a time, and a newer run replaces a waiting one: it
+# sees the same branches and does the same work.
+concurrency:
+  group: android-debug-cleanup
+  cancel-in-progress: false
+
 jobs:
   cleanup:
     runs-on: ubuntu-latest
@@ -31,6 +40,9 @@ jobs:
               echo "keep $tag ($branch)"
             else
               echo "delete $tag ($branch is gone)"
-              gh release delete "$tag" --yes --cleanup-tag
+              # Gone already (a run before this one, or by hand) is the goal, not an error.
+              if ! gh release delete "$tag" --yes --cleanup-tag && gh release view "$tag" > /dev/null 2>&1; then
+                exit 1
+              fi
             fi
           done

@@ -66,16 +66,17 @@ def test_dirty_tree_blocks():
     assert "local changes" in decision.reason
 
 
-def test_feature_branch_that_contains_main_is_not_up_to_date():
-    # The dev folder on a feature branch: nothing behind, local commits ahead.
-    decision = decide(_status(branch="feat/x", behind=0, ahead=5, dirty=True, changed=()))
-
-    assert decision.action == Action.BLOCKED
-    assert "feat/x" in decision.reason
-
-
-def test_other_branch_blocks():
-    decision = decide(_status(branch="feat/x"))
+@pytest.mark.parametrize(
+    "status",
+    [
+        # The dev folder on a feature branch: nothing behind, local commits ahead.
+        _status(branch="feat/x", behind=0, ahead=5, dirty=True, changed=()),
+        _status(branch="feat/x"),
+    ],
+    ids=["feature_branch_that_contains_main", "other_branch"],
+)
+def test_other_branch_blocks_even_one_that_contains_main(status):
+    decision = decide(status)
 
     assert decision.action == Action.BLOCKED
     assert "feat/x" in decision.reason

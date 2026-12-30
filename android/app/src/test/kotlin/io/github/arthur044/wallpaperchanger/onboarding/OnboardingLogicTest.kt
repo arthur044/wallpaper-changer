@@ -20,12 +20,8 @@ class OnboardingLogicTest {
     )
 
     @Test
-    fun `a fresh install starts at the Client ID`() {
+    fun `steps come in order from the Client ID, each once the previous is satisfied`() {
         assertEquals(OnboardingStep.CLIENT_ID, currentStep(fresh))
-    }
-
-    @Test
-    fun `steps come in order, each once the previous is satisfied`() {
         assertEquals(OnboardingStep.LOGIN, currentStep(fresh.copy(hasClientId = true)))
         assertEquals(OnboardingStep.NOTIFICATIONS, currentStep(fresh.copy(hasClientId = true, signedIn = true)))
         assertEquals(
@@ -33,11 +29,7 @@ class OnboardingLogicTest {
             currentStep(fresh.copy(hasClientId = true, signedIn = true, notificationsAllowed = true)),
         )
         assertEquals(OnboardingStep.DONE, currentStep(ready))
-    }
-
-    @Test
-    fun `already granted steps never show`() {
-        assertEquals(OnboardingStep.DONE, currentStep(ready))
+        // Already granted steps never show.
         assertEquals(OnboardingStep.BATTERY, currentStep(ready.copy(batteryUnrestricted = false)))
     }
 

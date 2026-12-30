@@ -3,8 +3,20 @@ import sys
 import pytest
 
 from src.config.settings import Settings
-from src.os_integration.tray import TrayApp
+from src.os_integration.tray import TrayApp  # first: it picks pystray's backend
+
+import pystray  # noqa: E402,I001
 from src.utils.app_state import AppState
+
+
+class _MenuOnlyIcon(pystray.Icon):
+    """Off Windows the app gives TrayApp a Qt icon (desktop.tray_icon_factory)
+    and pystray runs its dummy backend, which has no native menu to update.
+    This stands in for the Qt icon there: the menu logic under test is ours."""
+
+    def _update_menu(self):
+        pass
+
 
 # pystray registers a window class named after id(icon) when an icon is built
 # and unregisters it only when run() ends. These trays never run, so a freed
@@ -20,6 +32,8 @@ _build_tray = TrayApp.__init__
 @pytest.fixture(autouse=True)
 def _keep_trays_alive(monkeypatch):
     def init(self, *args, **kwargs):
+        if sys.platform != "win32":
+            kwargs.setdefault("icon_factory", _MenuOnlyIcon)
         _build_tray(self, *args, **kwargs)
         _ALIVE.append((self, self._icon))
 
@@ -76,7 +90,7 @@ def test_second_setup_click_is_ignored_while_the_wizard_is_open():
         release.set()
 
 
-def test_setup_can_run_again_after_the_wizard_closes():
+def test_setup_menu_item_runs_the_injected_callback_and_can_run_again_after_the_wizard_closes():
     calls = []
     tray = _tray(on_setup=lambda: calls.append(1))
 
@@ -86,21 +100,6 @@ def test_setup_can_run_again_after_the_wizard_closes():
             tray._wizard_thread.join(timeout=5.0)
 
     assert calls == [1, 1]
-
-
-def test_setup_menu_item_runs_the_injected_callback():
-    calls = []
-    tray = _tray(on_setup=lambda: calls.append(1))
-
-    tray._setup(tray._icon, None)
-
-    # _setup spawns a daemon thread; give it a moment to run.
-    for _ in range(100):
-        if calls:
-            break
-        tray._app_state.stop_event.wait(timeout=0.01)
-
-    assert calls == [1]
 
 
 def test_restart_runs_the_callback_and_closes_the_tray(monkeypatch):
@@ -123,23 +122,25 @@ def test_restart_runs_the_callback_and_closes_the_tray(monkeypatch):
 
 
 
-def test_running_version_is_in_the_tooltip():
+@pytest.mark.parametrize(
+    ("version", "title"),
+    [
+        ("f93217c (2026-09-29)", "Spotify Wallpaper Engine - f93217c (2026-09-29)"),
+        ("", "Spotify Wallpaper Engine"),
+    ],
+    ids=["running_version_is_in_the_tooltip", "without_a_version_the_title_stays_plain"],
+)
+def test_tooltip_carries_the_running_version_only_when_there_is_one(version, title):
     tray = TrayApp(
         AppState(),
         Settings(),
         on_reauthenticate=lambda: None,
         on_exit=lambda: None,
         on_setup=lambda: None,
-        version="f93217c (2026-09-29)",
+        version=version,
     )
 
-    assert tray._icon.title == "Spotify Wallpaper Engine - f93217c (2026-09-29)"
-
-
-def test_without_a_version_the_tray_keeps_its_plain_title():
-    tray = _tray()
-
-    assert tray._icon.title == "Spotify Wallpaper Engine"
+    assert tray._icon.title == title
 
 
 class _InlineUpdater:
@@ -158,10 +159,15 @@ class _InlineUpdater:
         return self._result
 
 
-def test_lock_sync_stays_on_when_its_task_cannot_be_removed(monkeypatch):
+@pytest.mark.parametrize(
+    ("task_removed", "stays_on"),
+    [(False, True), (True, False)],
+    ids=["stays_on_when_its_task_cannot_be_removed", "turns_off_once_its_task_is_gone"],
+)
+def test_lock_sync_turns_off_only_once_its_task_is_gone(monkeypatch, task_removed, stays_on):
     from src.os_integration import tray as tray_module
 
-    monkeypatch.setattr(tray_module.lockscreen, "uninstall_task", lambda: False)
+    monkeypatch.setattr(tray_module.lockscreen, "uninstall_task", lambda: task_removed)
     saved = []
     monkeypatch.setattr(tray_module, "save_settings", lambda s: saved.append(s))
     settings = Settings(sync_lock_screen=True)
@@ -169,21 +175,9 @@ def test_lock_sync_stays_on_when_its_task_cannot_be_removed(monkeypatch):
 
     tray._apply_lock_sync_toggle()
 
-    assert settings.sync_lock_screen is True
-    assert saved == []
-
-
-def test_lock_sync_turns_off_once_its_task_is_gone(monkeypatch):
-    from src.os_integration import tray as tray_module
-
-    monkeypatch.setattr(tray_module.lockscreen, "uninstall_task", lambda: True)
-    monkeypatch.setattr(tray_module, "save_settings", lambda s: None)
-    settings = Settings(sync_lock_screen=True)
-    tray = TrayApp(AppState(), settings, on_reauthenticate=lambda: None, on_exit=lambda: None, on_setup=lambda: None)
-
-    tray._apply_lock_sync_toggle()
-
-    assert settings.sync_lock_screen is False
+    assert settings.sync_lock_screen is stays_on
+    if stays_on:
+        assert saved == []
 
 
 def test_a_left_click_on_the_icon_opens_the_settings_window():

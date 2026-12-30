@@ -1,3 +1,5 @@
+import pytest
+
 from src.os_integration.update_menu import UpdateMenu
 from src.os_integration.updater import Action, ApplyResult, Decision
 
@@ -48,22 +50,15 @@ def test_click_when_up_to_date_says_so():
     assert "refresh" in events and "restart" not in events
 
 
-def test_click_that_finds_an_update_offers_it_without_applying():
-    updater = _FakeUpdater(check=_UPDATE)
+@pytest.mark.parametrize("commits, label", [(3, "Update to bbbbbbb (3 commits)"), (1, "Update to bbbbbbb (1 commit)")], ids=["plural", "singular"])
+def test_click_that_finds_an_update_offers_it_without_applying(commits, label):
+    updater = _FakeUpdater(check=Decision(Action.UPDATE, target="bbbbbbb", commits=commits))
     menu, events = _menu(updater)
 
     menu.click()
 
-    assert menu.label() == "Update to bbbbbbb (3 commits)"
+    assert menu.label() == label
     assert updater.applies == 0 and "restart" not in events
-
-
-def test_one_commit_is_singular():
-    menu, _ = _menu(_FakeUpdater(check=Decision(Action.UPDATE, target="bbbbbbb", commits=1)))
-
-    menu.click()
-
-    assert menu.label() == "Update to bbbbbbb (1 commit)"
 
 
 def test_second_click_applies_and_restarts():
@@ -75,6 +70,7 @@ def test_second_click_applies_and_restarts():
 
     assert updater.applies == 1
     assert events[-1] == "restart"
+    assert menu.is_applying() is True  # still applying while it restarts
 
 
 def test_docs_only_is_pulled_in_on_click_without_a_restart():
@@ -171,16 +167,6 @@ def test_applying_is_flagged_only_while_the_update_runs():
     menu.click()
     assert menu.is_applying() is True
     assert menu.label() == "Updating..."
-
-
-def test_still_applying_while_it_restarts():
-    menu, events = _menu(_FakeUpdater(check=_UPDATE, apply=ApplyResult(_UPDATE, restart=True)))
-
-    menu.click()
-    menu.click()
-
-    assert events[-1] == "restart"
-    assert menu.is_applying() is True
 
 
 def test_clicks_while_busy_are_ignored():

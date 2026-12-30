@@ -89,11 +89,6 @@ def test_without_a_resolved_album_there_is_no_card(downloads):
     assert downloads == []
 
 
-def test_an_unknown_format_is_refused(downloads):
-    with pytest.raises(ValueError):
-        render_share_card(_playing(), Settings(), "landscape", "wallpaper")
-
-
 def test_wallpaper_style_keeps_the_wallpaper_look():
     settings = Settings(background_style="mesh", art_frame="double", share_background_style="blur")
 
@@ -182,9 +177,14 @@ def test_the_text_is_drawn_below_the_art(downloads):
     assert with_text.crop(band).tobytes() != no_text.crop(band).tobytes()
 
 
-def test_an_unknown_style_is_refused(downloads):
+@pytest.mark.parametrize(
+    ("share_format", "style"),
+    [("landscape", "wallpaper"), ("story", "mine")],
+    ids=["unknown_format", "unknown_style"],
+)
+def test_an_unknown_format_or_style_is_refused(downloads, share_format, style):
     with pytest.raises(ValueError):
-        render_share_card(_playing(), Settings(), "story", "mine")
+        render_share_card(_playing(), Settings(), share_format, style)
 
 
 @pytest.mark.parametrize("text_card", ["none", "glass"])

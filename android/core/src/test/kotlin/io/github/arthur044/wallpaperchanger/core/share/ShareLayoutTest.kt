@@ -11,13 +11,12 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.MethodSource
 import kotlin.math.abs
 
 class ShareLayoutTest {
     private val a71 = CanvasSpec(1080, 2400, PixelRect(0, 63, 1080, 2274), density = 2.625f)
-    private val nineBySixteen = CanvasSpec(1080, 1920, PixelRect(0, 63, 1080, 1794), density = 2.625f)
-    private val square = CanvasSpec(2208, 2208, PixelRect(362, 362, 1846, 1846), density = 2.625f)
     private val art = 640
 
     private fun layout(canvas: CanvasSpec, settings: Settings = Settings()) = shareLayout(canvas, settings, art)
@@ -95,14 +94,10 @@ class ShareLayoutTest {
 
     // --- the 9:16 crop -----------------------------------------------------
 
-    @Test
-    fun `a 9 by 16 screen is not cropped`() {
-        assertEquals(PixelRect(0, 0, 1080, 1920), layout(nineBySixteen).crop)
-    }
-
-    @Test
-    fun `a square canvas stays square`() {
-        assertEquals(PixelRect(0, 0, 2208, 2208), layout(square).crop)
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("uncroppedCanvases")
+    fun `a 9 by 16 screen is not cropped and a square canvas stays square`(name: String, canvas: CanvasSpec) {
+        assertEquals(PixelRect(0, 0, canvas.canvasWidth, canvas.canvasHeight), layout(canvas).crop, name)
     }
 
     @ParameterizedTest
@@ -184,6 +179,12 @@ class ShareLayoutTest {
         fun tallCanvases() = listOf(
             CanvasSpec(1080, 2400, PixelRect(0, 63, 1080, 2274), density = 2.625f),
             CanvasSpec(1080, 2520, PixelRect(0, 80, 1080, 2394), density = 2.625f),
+        )
+
+        @JvmStatic
+        fun uncroppedCanvases() = listOf(
+            Arguments.of("9 by 16", CanvasSpec(1080, 1920, PixelRect(0, 63, 1080, 1794), density = 2.625f)),
+            Arguments.of("square", CanvasSpec(2208, 2208, PixelRect(362, 362, 1846, 1846), density = 2.625f)),
         )
 
         @JvmStatic

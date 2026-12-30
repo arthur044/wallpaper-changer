@@ -117,21 +117,6 @@ def test_after_a_restart_a_known_song_needs_no_lookup(monkeypatch, tmp_path):
     assert [r.album_id for r in rendered] == ["rebirth"]
 
 
-def test_a_song_that_fails_to_draw_is_looked_up_again(monkeypatch, tmp_path):
-    # e.g. the saved art link stopped working: a fresh lookup brings a new one.
-    store = TrackAlbumStore(tmp_path / "track_index.json")
-    store["angra::rebirth"] = ("rebirth", "http://cdn/gone.jpg")
-
-    def failing(np):
-        raise OSError("404")
-
-    poller, calls = _poller(monkeypatch, store, failing)
-    poller._run_one_cycle()
-
-    assert calls == []
-    assert store.get("angra::rebirth") is None, "forgotten, so the next cycle asks Spotify"
-
-
 def test_a_file_that_is_not_an_object_starts_an_empty_map(tmp_path):
     for content in ("[]", "42", '"text"', "null", '{"version": 1, "tracks": [["only-a-key"]]}'):
         path = tmp_path / "track_index.json"
@@ -140,7 +125,8 @@ def test_a_file_that_is_not_an_object_starts_an_empty_map(tmp_path):
         assert TrackAlbumStore(path).get("k") is None, content
 
 
-def test_a_failed_draw_forgets_the_song_only_once(monkeypatch, tmp_path):
+def test_a_failed_draw_forgets_the_song_to_look_it_up_again_but_only_once(monkeypatch, tmp_path):
+    # e.g. the saved art link stopped working: a fresh lookup brings a new one.
     store = TrackAlbumStore(tmp_path / "track_index.json")
     store["angra::rebirth"] = ("rebirth", "http://cdn/gone.jpg")
 
@@ -149,6 +135,8 @@ def test_a_failed_draw_forgets_the_song_only_once(monkeypatch, tmp_path):
 
     poller, calls = _poller(monkeypatch, store, failing)
     poller._run_one_cycle()  # forgets the saved link
+    assert calls == []
+    assert store.get("angra::rebirth") is None, "forgotten, so the next cycle asks Spotify"
     poller._last_web_api_at = -1e9
     poller._run_one_cycle()  # looks it up again and saves the fresh one; the draw still fails
 

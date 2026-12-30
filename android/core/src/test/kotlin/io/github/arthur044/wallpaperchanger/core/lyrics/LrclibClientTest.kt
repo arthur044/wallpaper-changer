@@ -83,27 +83,23 @@ class LrclibClientTest {
     }
 
     @Test
-    fun `a miss on the exact lookup falls back to the search`() = runTest {
-        respond(404, fixture("not_found.json"))
-        respond(200, fixture("search_metropolis.json"))
+    fun `a miss (404) or a bad request (400) on the exact lookup falls back to the search`() = runTest {
+        val answers = listOf(404 to fixture("not_found.json"), 400 to "")
+        answers.forEachIndexed { index, (code, body) ->
+            val case = "exact lookup answered $code"
+            respond(code, body)
+            respond(200, fixture("search_metropolis.json"))
 
-        assertEquals(placeholders, client.lyrics(metropolis))
+            assertEquals(placeholders, client.lyrics(metropolis), case)
 
-        assertEquals("/api/get", server.takeRequest().url.encodedPath)
-        val search = server.takeRequest()
-        assertEquals("/api/search", search.url.encodedPath)
-        assertEquals("Dream Theater", search.url.queryParameter("artist_name"))
-        assertEquals(metropolis.title, search.url.queryParameter("track_name"))
-        assertNull(search.url.queryParameter("duration"))
-    }
-
-    @Test
-    fun `a bad request on the exact lookup also falls back to the search`() = runTest {
-        respond(400)
-        respond(200, fixture("search_metropolis.json"))
-
-        assertEquals(placeholders, client.lyrics(metropolis))
-        assertEquals(2, server.requestCount)
+            assertEquals("/api/get", server.takeRequest().url.encodedPath, case)
+            val search = server.takeRequest()
+            assertEquals("/api/search", search.url.encodedPath, case)
+            assertEquals("Dream Theater", search.url.queryParameter("artist_name"), case)
+            assertEquals(metropolis.title, search.url.queryParameter("track_name"), case)
+            assertNull(search.url.queryParameter("duration"), case)
+            assertEquals(2 * (index + 1), server.requestCount, case)
+        }
     }
 
     @Test
@@ -116,20 +112,18 @@ class LrclibClientTest {
     }
 
     @Test
-    fun `without a duration the lookup goes straight to the search`() = runTest {
-        respond(200, fixture("search_metropolis.json"))
+    fun `without a duration or an album the lookup goes straight to the search`() = runTest {
+        val queries = listOf(
+            "no duration" to metropolis.copy(durationMs = null),
+            "no album" to metropolis.copy(album = " "),
+        )
+        queries.forEachIndexed { index, (case, query) ->
+            respond(200, fixture("search_metropolis.json"))
 
-        assertEquals(placeholders, client.lyrics(metropolis.copy(durationMs = null)))
-        assertEquals("/api/search", server.takeRequest().url.encodedPath)
-        assertEquals(1, server.requestCount)
-    }
-
-    @Test
-    fun `without an album the lookup goes straight to the search`() = runTest {
-        respond(200, fixture("search_metropolis.json"))
-
-        assertEquals(placeholders, client.lyrics(metropolis.copy(album = " ")))
-        assertEquals("/api/search", server.takeRequest().url.encodedPath)
+            assertEquals(placeholders, client.lyrics(query), case)
+            assertEquals("/api/search", server.takeRequest().url.encodedPath, case)
+            assertEquals(index + 1, server.requestCount, case)
+        }
     }
 
     @Test
@@ -171,10 +165,11 @@ class LrclibClientTest {
     }
 
     @Test
-    fun `no network is not the same as no lyrics`() = runTest {
+    fun `no network is not the same as no lyrics, plain or synced`() = runTest {
         server.close()
 
-        assertThrows<LyricsUnavailableException> { client.lyrics(metropolis) }
+        assertThrows<LyricsUnavailableException>("plain lookup") { client.lyrics(metropolis) }
+        assertThrows<LyricsUnavailableException>("synced lookup") { client.syncedLyrics(metropolis) }
     }
 
     // --- synced lookup (lyrics widget) ------------------------------------------
@@ -250,20 +245,6 @@ class LrclibClientTest {
         respond(200, "[]")
 
         assertNull(client.syncedLyrics(metropolis))
-    }
-
-    @Test
-    fun `no network is not the same as no synced lyrics`() = runTest {
-        server.close()
-
-        assertThrows<LyricsUnavailableException> { client.syncedLyrics(metropolis) }
-    }
-
-    @Test
-    fun `the plain lookup is unchanged by the synced one`() = runTest {
-        respond(200, fixture("get_metropolis.json"))
-
-        assertEquals(placeholders, client.lyrics(metropolis))
     }
 
     // --- ranking --------------------------------------------------------------
