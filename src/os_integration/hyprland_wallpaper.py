@@ -97,7 +97,9 @@ class _FileBackend:
 
 class AwwwBackend(_FileBackend):
     """`awww img` (or `swww img` where the old name is still packaged). Starts
-    the daemon once if it isn't answering. [smooth] is a 0.4 s fade."""
+    the daemon once if it isn't answering, again only after a change went
+    through: one that never comes up isn't started on every track. [smooth]
+    is a 0.4 s fade."""
 
     name = "awww"
 
@@ -139,6 +141,8 @@ class AwwwBackend(_FileBackend):
             error = self._try(command)
         if error is not None:
             raise WallpaperUnavailable(f"{binary} img failed: {error}")
+        # Worked: should the daemon die later, the next failure starts it again.
+        self._started_daemon = False
         self._applied(absolute)
 
     def _wait_for_daemon(self, binary: str) -> None:
@@ -164,7 +168,8 @@ class HyprpaperBackend(_FileBackend):
     """hyprpaper through `hyprctl hyprpaper`, on every enabled monitor.
     `preload` and `unload unused` are for hyprpaper before 0.8, which needs
     them; 0.8 dropped preloading, so their failure is ignored. Starts
-    hyprpaper once if it isn't answering. No fade."""
+    hyprpaper once if it isn't answering, again only after a change went
+    through. No fade."""
 
     name = "hyprpaper"
 
@@ -205,6 +210,8 @@ class HyprpaperBackend(_FileBackend):
         if error is not None:
             raise WallpaperUnavailable(f"hyprpaper did not take the wallpaper: {error}")
         self._hyprctl("unload", "unused")
+        # Worked: should hyprpaper die later, the next failure starts it again.
+        self._started_daemon = False
         self._applied(absolute)
 
     def _set_everywhere(self, absolute: Path, names: Sequence[str]) -> Optional[str]:

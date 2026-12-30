@@ -667,8 +667,8 @@ mesma pasta do Omarchy; ficam o atual, o anterior e o que o link do Omarchy apon
 
 | Backend | Disponível quando | Troca |
 |---|---|---|
-| `awww` (ou `swww`, o nome antigo) | `WAYLAND_DISPLAY` e o binário no PATH (`awww` antes de `swww`) | `awww img <arquivo> --transition-type none`, ou `fade` com 0,4 s quando `smooth_transition`. Sem resposta, sobe `awww-daemon` uma vez por sessão (sessão própria: sobrevive ao app), espera até 2 s pelo `query` e tenta de novo |
-| `hyprpaper` | `HYPRLAND_INSTANCE_SIGNATURE`, `hyprpaper` e `hyprctl` | `hyprctl hyprpaper preload`, `wallpaper "<monitor>,<arquivo>"` em cada monitor ativo (sem desativados e espelhos) e `unload unused`. O 0.8 não tem mais `preload`: a falha dele é ignorada. Sem resposta, sobe o `hyprpaper` uma vez e tenta de novo. Sem fade |
+| `awww` (ou `swww`, o nome antigo) | `WAYLAND_DISPLAY` e o binário no PATH (`awww` antes de `swww`) | `awww img <arquivo> --transition-type none`, ou `fade` com 0,4 s quando `smooth_transition`. Sem resposta, sobe `awww-daemon` (sessão própria: sobrevive ao app), espera até 2 s pelo `query` e tenta de novo. Sobe uma vez só; de novo, só depois de uma troca que funcionou (o daemon morreu depois) |
+| `hyprpaper` | `HYPRLAND_INSTANCE_SIGNATURE`, `hyprpaper` e `hyprctl` | `hyprctl hyprpaper preload`, `wallpaper "<monitor>,<arquivo>"` em cada monitor ativo (sem desativados e espelhos) e `unload unused`. O 0.8 não tem mais `preload`: a falha dele é ignorada. Sem resposta, sobe o `hyprpaper` e tenta de novo; de novo, só depois de uma troca que funcionou. Sem fade |
 | `swaybg` | `WAYLAND_DISPLAY` e `swaybg` | Um `swaybg -i <arquivo> -m fill` novo por troca; 0,3 s depois, se ele está vivo, o anterior recebe SIGTERM. O pid fica em `swaybg.pid` no `state_dir()`, então o `swaybg` deixado por uma execução anterior também para; só se `/proc/<pid>/cmdline` ainda for `swaybg`. Sem fade |
 
 Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o

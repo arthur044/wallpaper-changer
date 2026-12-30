@@ -148,6 +148,19 @@ def test_awww_that_keeps_failing_raises_wallpaper_unavailable_and_starts_the_dae
     assert len(popen.calls) == 1
 
 
+def test_awww_daemon_that_dies_after_working_is_started_again():
+    # Started, worked, then killed (or Hyprland restarted without the app):
+    # the wallpaper must not freeze until the app restarts.
+    run = Run((1, "no daemon"), (0, ""), (0, ""), (1, "daemon gone"), (0, ""), (0, ""))
+    popen = Popen()
+    backend = AwwwBackend(which=_which("awww"), run=run, popen=popen, sleep=lambda s: None)
+
+    backend.apply(_drawn(backend), smooth=False)
+    backend.apply(_drawn(backend), smooth=False)
+
+    assert [call[0] for call in popen.calls] == [["awww-daemon"], ["awww-daemon"]]
+
+
 def test_without_wayland_awww_is_not_available(monkeypatch):
     monkeypatch.delenv("WAYLAND_DISPLAY")
 
@@ -199,6 +212,20 @@ def test_hyprpaper_is_started_once_when_it_isnt_answering():
     backend.apply(_drawn(backend), smooth=False)
 
     assert [call[0] for call in popen.calls] == [["hyprpaper"]]
+
+
+def test_hyprpaper_that_dies_after_working_is_started_again():
+    run = Run(
+        (0, ""), (0, "Couldn't connect"), (0, ""), (0, "ok"), (0, ""),  # first: started, then works
+        (0, ""), (0, "Couldn't connect"), (0, ""), (0, "ok"), (0, ""),  # gone again: started again
+    )
+    popen = Popen()
+    backend = HyprpaperBackend(which=_which("hyprpaper", "hyprctl"), run=run, popen=popen, sleep=lambda s: None, monitor_names=lambda: ["DP-1"])
+
+    backend.apply(_drawn(backend), smooth=False)
+    backend.apply(_drawn(backend), smooth=False)
+
+    assert [call[0] for call in popen.calls] == [["hyprpaper"], ["hyprpaper"]]
 
 
 def test_hyprpaper_with_no_monitor_raises_wallpaper_unavailable():
