@@ -74,7 +74,11 @@ Invariantes nas duas plataformas:
   ser buscado de novo. Isso não vale quando o sistema recusa o wallpaper
   (`WallpaperUnavailable`, ex.: Linux sem Omarchy). Nesse caso, a faixa conta como desenhada:
   não é esquecida nem redesenhada a cada ciclo, e o aviso vai ao log uma vez (de novo só
-  depois de um wallpaper aplicado). Um Sync now tenta de novo. No Windows, um
+  depois de um wallpaper aplicado). Na primeira recusa da execução, a bandeja também mostra
+  uma notificação (`Poller(on_wallpaper_unavailable=...)`, uma por execução, mesmo depois de
+  um sucesso): no Linux, aponta para o grupo Hyprland das configurações. Uma recusa antes de
+  a bandeja aparecer espera por ela (`main._Notices`, `TrayApp.notify`); backend da bandeja
+  sem notificação só loga. Um Sync now tenta de novo. No Windows, um
   `SystemParametersInfoW` recusado deixa o wallpaper velho até a próxima faixa ou o Sync now.
   A atualização da tela de bloqueio (`lockscreen.request_update`, que roda depois do
   `set_wallpaper`) também fica para depois.
@@ -671,7 +675,7 @@ mesma pasta do Omarchy; ficam o atual, o anterior e o que o link do Omarchy apon
 | `awww` (ou `swww`, o nome antigo) | `WAYLAND_DISPLAY` e o binário no PATH (`awww` antes de `swww`) | `awww img <arquivo> --transition-type none`, ou `fade` com 0,4 s quando `smooth_transition`. Sem resposta, sobe `awww-daemon` (sessão própria: sobrevive ao app), espera até 2 s pelo `query` e tenta de novo. Sobe uma vez só; de novo, só depois de uma troca que funcionou (o daemon morreu depois) |
 | `hyprpaper` | `HYPRLAND_INSTANCE_SIGNATURE`, `hyprpaper` e `hyprctl` | `hyprctl hyprpaper preload`, `wallpaper "<monitor>,<arquivo>"` em cada monitor ativo (sem desativados e espelhos) e `unload unused`. O 0.8 não tem mais `preload`: a falha dele é ignorada. Sem resposta, sobe o `hyprpaper` e tenta de novo; de novo, só depois de uma troca que funcionou. Sem fade |
 | `swaybg` | `WAYLAND_DISPLAY` e `swaybg` | Um `swaybg -i <arquivo> -m fill` novo por troca; 0,3 s depois, se ele está vivo, o anterior recebe SIGTERM. O pid fica em `swaybg.pid` no `state_dir()`, então o `swaybg` deixado por uma execução anterior também para; só se `/proc/<pid>/cmdline` ainda for `swaybg`. Sem fade |
-| `command` (`wallpaper_command`) | O campo preenchido | `shlex.split` do texto, sem shell; cada `{path}` vira o arquivo (sem `{path}`, ele vai no fim). Saída diferente de 0, erro ao rodar ou timeout de 10 s levantam `WallpaperUnavailable`. Serve para qualquer outro setup (GNOME, KDE, Sway, X11). Sem fade |
+| `command` (`wallpaper_command`) | O campo preenchido | `shlex.split` do texto, sem shell; cada `{path}` vira o arquivo (sem `{path}`, ele vai no fim). Saída diferente de 0, erro ao rodar ou timeout de 10 s levantam `WallpaperUnavailable`. Serve para qualquer outro setup (GNOME, KDE, Sway, X11). Sem fade. O Save da janela recusa, com o motivo numa caixa, um texto que o `shlex` não separa ou cujo programa não está no PATH (`HyprlandIntegration.command_error`) |
 
 Os arquivos ficam em `~/.local/state/SpotifyWallpaperEngine/wallpaper/`, não no cache: o
 link precisa apontar para um arquivo depois de um reboot, mesmo que algo limpe o `~/.cache`.

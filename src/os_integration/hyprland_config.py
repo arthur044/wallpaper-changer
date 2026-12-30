@@ -268,6 +268,20 @@ class HyprlandIntegration:
             return "auto", ""
         return self._settings.wallpaper_backend, self._settings.wallpaper_command
 
+    @staticmethod
+    def command_error(command: str) -> Optional[str]:
+        """Why [command] can't be run as wallpaper_command, or None. Checked on
+        Save, so a typo shows in the window, not later as a log line."""
+        if not command.strip():
+            return None
+        try:
+            parts = shlex.split(command)
+        except ValueError as exc:
+            return f"it can't be split into arguments ({exc})"
+        if shutil.which(parts[0]) is None and not Path(parts[0]).is_file():
+            return f"{parts[0]} is not installed or not on PATH"
+        return None
+
     def choose(self, backend: str, command: str) -> bool:
         """Saves a new choice; True when it changed. Read at start, so it takes
         a restart to be used (the backend in use stays until then)."""

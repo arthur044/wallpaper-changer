@@ -371,6 +371,10 @@ class _Hyprland:
     def describe_set_up(self):
         return "adds one line"
 
+    @staticmethod
+    def command_error(command):
+        return "it can't be split into arguments" if "'" in command else None
+
     def details(self):
         return ["Hyprland: running", self.status().text]
 
@@ -512,3 +516,17 @@ def test_off_omarchy_the_lock_screen_box_says_it_keeps_its_own_background(app, m
     assert window._lock_sync is None
     assert any("keeps its own background" in text and "hyprlock.conf" in text for text in texts)
     assert not any("already shows the wallpaper" in text for text in texts)
+
+
+def test_a_command_that_cant_run_is_not_saved_and_says_why(app, monkeypatch):
+    from PySide6.QtWidgets import QLineEdit, QMessageBox
+
+    hyprland = _Hyprland()
+    window = _hyprland_window(hyprland)
+    _asked, told = _answer(monkeypatch, QMessageBox.Yes)
+    window.findChildren(QLineEdit)[0].setText("setter '{path}")
+
+    _button(window, "Save wallpaper backend").click()
+
+    assert told == ["Not saved: it can't be split into arguments."]
+    assert hyprland.chosen() == ("auto", "")

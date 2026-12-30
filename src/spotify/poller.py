@@ -69,8 +69,13 @@ class Poller:
         smtc_watcher: Optional[SmtcWatcher] = None,
         is_locked_fn: Callable[[], bool] = lambda: False,
         track_index: Optional[TrackAlbumStore] = None,
+        on_wallpaper_unavailable: Optional[Callable[[str], None]] = None,
     ) -> None:
         self._client = client
+        # Told once per run (the tray's warning), the first time the system
+        # takes no wallpaper; the log line above may repeat after a success.
+        self._on_wallpaper_unavailable = on_wallpaper_unavailable
+        self._wallpaper_unavailable_told = False
         self._settings = settings
         self._app_state = app_state
         self._render_fn = render_fn
@@ -388,12 +393,22 @@ class Poller:
             # a Force Sync still retries it, e.g. after fixing the setup.
             self._last_rendered_track_id = now_playing.track_id
             self._last_rendered = now_playing
+            self._tell_wallpaper_unavailable(str(exc))
             if not self._wallpaper_unavailable_logged:
                 self._wallpaper_unavailable_logged = True
                 logger.warning("Wallpaper not applied by the system (will retry on next track or Sync now): %s", exc)
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
             self._last_render_failed = True
             logger.exception("Render pipeline failed: %s", exc)
+
+    def _tell_wallpaper_unavailable(self, why: str) -> None:
+        if self._wallpaper_unavailable_told or self._on_wallpaper_unavailable is None:
+            return
+        self._wallpaper_unavailable_told = True
+        try:
+            self._on_wallpaper_unavailable(why)
+        except Exception:  # noqa: BLE001 - a warning must never stop the poller
+            logger.exception("Could not show the wallpaper warning")
 
     def _bump_backoff(self) -> float:
         self._backoff_seconds = next_backoff(self._backoff_seconds)
