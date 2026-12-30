@@ -617,7 +617,7 @@ dependem de comandos e caminhos dele (§5.2). A escolha das peças está em §2.
 | Wallpaper | `SystemParametersInfoW` / `IActiveDesktop` | `omarchy_wallpaper.py`: link do Omarchy + `omarchy-shell` |
 | Arquivo final | `wallpaper_{a,b}.png`, alternando | `wallpaper_<ns>.png`, um novo por troca |
 | Resolução | `GetSystemMetrics`, DPI-aware | `hyprland.py`: `hyprctl monitors -j` |
-| Tela bloqueada | Nome da área de trabalho de entrada | `omarchy-hyprland-session-locked` |
+| Tela bloqueada | Nome da área de trabalho de entrada | `omarchy-hyprland-session-locked`; sem Omarchy, `hyprlock` vivo e depois o `LockedHint` do logind |
 | Tela de bloqueio | Scheduled Task elevada | No-op: segue o mesmo link |
 | Autostart | `HKCU\...\Run` | `~/.config/autostart/SpotifyWallpaperEngine.desktop` |
 | Instância única | Mutex `Local\` | `flock` (§2.2) |
@@ -687,6 +687,17 @@ altura trocadas nos `transform` 1, 3, 5 e 7 (monitor girado).
 0, inclusive falha ao rodar, conta como **desbloqueada**, com um aviso no log uma vez até a
 checagem voltar a funcionar (§5.2). O Poller só consulta isso sem snapshot da fonte local
 (§2.2).
+
+**Tela bloqueada sem Omarchy (`session_lock.is_linux_session_locked`):** sem
+`omarchy-hyprland-session-locked` no PATH (visto uma vez por execução), a sessão conta como
+bloqueada se houver um processo `hyprlock` do próprio usuário (lido de `/proc/*/comm`, sem
+subprocesso) ou se o `LockedHint` da sessão no logind for verdadeiro. O `LockedHint` vem do
+barramento do sistema (jeepney): primeiro `/org/freedesktop/login1/session/auto`; fora de uma
+sessão (app como serviço do usuário), a sessão `Display` de `/org/freedesktop/login1/user/self`.
+A conexão e a sessão achada ficam guardadas e são refeitas depois de um erro. Nenhum dos dois
+legível conta como **desbloqueada**, com um aviso no log uma vez até voltar a funcionar (decisão
+1 do plano do Linux). Lido nesta máquina (Omarchy, desbloqueada): `hyprlock` ausente e
+`LockedHint` falso pelos dois caminhos.
 
 **Tela de bloqueio:** `lockscreen.follows_the_wallpaper()` é verdadeiro fora do Windows. Toda
 função do módulo vira no-op (instalar, conferir e desinstalar devolvem sucesso; nunca há
@@ -1200,17 +1211,20 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
     `omarchy-shell`, do `omarchy-hyprland-session-locked` e do `hyprctl`. Em outra
     distribuição ou compositor: o wallpaper não é aplicado (`WallpaperUnavailable`: pasta do
     link ausente; loga uma vez e não esquece a faixa),
-    a resolução cai em `fallback_resolution`, a checagem de bloqueio conta como desbloqueada e
+    a resolução cai em `fallback_resolution`, o bloqueio vem do `hyprlock` ou do `LockedHint`
+    (§2.8) e
     o widget fica com a posição que o compositor der (sem regra do Hyprland). No Hyprland sem
     Omarchy, o wallpaper vai por `awww`/`swww`, `hyprpaper` ou `swaybg` (§2.8), ainda não
     testados numa distro de verdade; o resto (bloqueio, widget, autostart) segue como acima;
-  - **falha na checagem de bloqueio = desbloqueada.** Sem `omarchy-hyprland-session-locked`,
-    com timeout, ou com saída 2 (por exemplo, o app iniciado sem
+  - **falha na checagem de bloqueio = desbloqueada.** No Omarchy: com timeout ou com saída 2 (por exemplo, o app iniciado sem
     `HYPRLAND_INSTANCE_SIGNATURE`), o Poller trata a sessão como desbloqueada e pode chamar a
     API Web com a tela bloqueada. Isso enfraquece o invariante "nenhuma chamada com a tela
     bloqueada". O efeito fica no caminho sem fonte local (Spotify fechado ou tocando em outro
     aparelho), o único em que o Poller consulta o bloqueio (§2.2). O log avisa uma vez. O caso
-    "desbloqueado" da checagem não foi testado ao vivo (#27);
+    "desbloqueado" da checagem não foi testado ao vivo (#27). Sem Omarchy: um bloqueador que não
+    é o `hyprlock` e não marca o `LockedHint`, ou o logind ilegível, também conta como
+    desbloqueado. Não medido se o `hyprlock` marca o `LockedHint`, nem o caminho travado numa
+    distro de verdade;
   - a tela de bloqueio sempre mostra o wallpaper (mesmo link); não dá para desligar só ela
     pelo app;
   - o widget fica sempre por cima e só é posicionado com o Qt em Wayland. Cliques passando com
