@@ -25,6 +25,7 @@ import io.github.arthur044.wallpaperchanger.core.theme.PinnedThemeStore
 import io.github.arthur044.wallpaperchanger.theme.PinnedThemeRepository
 import io.github.arthur044.wallpaperchanger.widget.LyricsWidgets
 import io.github.arthur044.wallpaperchanger.widget.ThemeWidgets
+import io.github.arthur044.wallpaperchanger.bubble.LyricsBubbles
 import io.github.arthur044.wallpaperchanger.core.lyrics.SyncedLyricsCache
 import io.github.arthur044.wallpaperchanger.core.sync.FileRenderMemory
 import io.github.arthur044.wallpaperchanger.core.sync.FileTrackIndexStore
@@ -204,6 +205,19 @@ class AppContainer(app: Application) {
         cache = syncedLyrics,
     )
 
+    /**
+     * The floating lyrics bubble (Android only): the line being sung over any
+     * app. Same inputs and lyrics cache as the widget; no Spotify Web API call.
+     */
+    val lyricsBubbles = LyricsBubbles(
+        context = app,
+        onScreen = syncEngine.onScreen,
+        playback = playback,
+        settings = settings.settings,
+        theme = pinnedTheme.theme,
+        cache = syncedLyrics,
+    )
+
     /** Lyrics share images, from the wallpaper's cached base; one temporary file at most. */
     val lyricsShare = LyricsShare(
         composer = composer,
@@ -265,6 +279,15 @@ class AppContainer(app: Application) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "The lyrics widget stopped following the song", e)
+            }
+        }
+        appScope.launch {
+            try {
+                lyricsBubbles.follow()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "The lyrics bubble stopped following the song", e)
             }
         }
     }

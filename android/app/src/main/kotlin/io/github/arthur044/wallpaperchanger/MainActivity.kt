@@ -80,4 +80,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the system's "Display over other apps" page, perhaps changed there.
+        (application as WallpaperApp).container.lyricsBubbles.recheckPermission()
+    }
 }
