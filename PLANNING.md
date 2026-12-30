@@ -752,6 +752,8 @@ depois o app (o mesmo comando do autostart, com aspas de shell):
   presente, ausente e quebrado dá "config ok". O hyprlang não dá para verificar no 0.57 (ele lê
   `-c` como Lua).
 
+**Instalação (`scripts/install-linux.sh`):** `scripts/install-linux.sh` instala o desktop no Linux (Arch, Fedora, Debian/Ubuntu, pela `ID`/`ID_LIKE` do `/etc/os-release`). Para cada pacote do sistema (Hyprland, um daemon de wallpaper entre `awww`, `swww` e `hyprpaper`, `hyprlock`, gnome-keyring, Python com `venv`/`tkinter`, fontconfig, wl-clipboard, xdg-user-dirs, git, libxkbcommon e EGL), usa o já instalado, senão o que o gerenciador conhece (`pacman -Si`, `dnf info`, `apt-cache show`). Nunca roda `sudo`: imprime uma linha de install com o que falta, lista à parte o que a distribuição não tem e sai com 2. No Omarchy (`omarchy-shell` no PATH), não pede daemon nem `hyprlock`. Depois exige Python 3.11+, cria o `.venv`, instala o `requirements.txt` e o autostart XDG (`--no-venv`, `--no-autostart`). Testado com gerenciadores falsos (`tests/test_install_linux_script.py`); nesta máquina (Omarchy, Arch), só a checagem de pacotes rodou de verdade.
+
 **Bandeja (`QtTrayIcon`):** a barra do Omarchy mostra StatusNotifierItems, que o
 `QSystemTrayIcon` registra e os backends do pystray não (medido em 2026-10-01). O
 `QtTrayIcon` toma o lugar do `pystray.Icon` no `TrayApp`, com a parte da interface que ele

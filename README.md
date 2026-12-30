@@ -8,7 +8,7 @@ Troca o wallpaper (e, se você quiser, a tela de bloqueio) pela capa do álbum q
 tocando no Spotify, com o nome da faixa e do artista embaixo.
 
 São duas implementações com o mesmo comportamento e o mesmo visual: o **desktop** (Python,
-Windows e Linux/Omarchy) e o **Android** (Kotlin, em [`android/`](android/README.md)). Uso
+Windows e Linux com Hyprland) e o **Android** (Kotlin, em [`android/`](android/README.md)). Uso
 pessoal.
 
 ## Recursos
@@ -31,14 +31,15 @@ pessoal.
 - Widget de letra atrás das janelas (some com Win+D) ou sempre na frente.
 - Exe pronto, sem precisar de Python.
 
-**Linux (Omarchy/Hyprland)**
+**Linux (Hyprland, com ou sem Omarchy)**
 
-- Ícone na barra do Omarchy e a mesma janela de configurações.
+- Ícone na bandeja (StatusNotifierItem) e a mesma janela de configurações.
 - Lê a faixa pelo MPRIS (D-Bus), do Spotify oficial ou do spotifast.
-- Troca o fundo pelo mesmo caminho do Omarchy, então a tela de bloqueio já mostra a capa.
+- No Omarchy, troca o fundo pelo caminho dele, então a tela de bloqueio já mostra a capa. Sem
+  Omarchy, pelo `awww`/`swww`, `hyprpaper` ou `swaybg`, ou por um comando seu.
 - Widget de letra flutuando por cima, em todos os workspaces; some quando a janela em foco
   está em tela cheia.
-- Inicia com a sessão (XDG autostart).
+- Inicia com a sessão (XDG autostart; no Hyprland sem Omarchy, pelo **Set up Hyprland...**).
 
 **Android**
 
@@ -107,17 +108,40 @@ python -m venv .venv
 .venv\Scripts\python main.py
 ```
 
-### Linux (Omarchy)
+### Linux (Hyprland)
 
-Só o **Omarchy** (Hyprland) é suportado: o app usa o link de fundo, o `omarchy-shell` e a
-checagem de tela bloqueada dele, além do `hyprctl`. Em outra distribuição ou compositor ele
-não aplica o wallpaper.
+O alvo é o **Hyprland**, em qualquer distribuição. No **Omarchy** tudo vem pronto: o app usa
+o link de fundo, o `omarchy-shell` e a checagem de tela bloqueada dele. No Hyprland sem
+Omarchy, o wallpaper vai pelo `awww` (o antigo `swww`, com fade), pelo `hyprpaper` ou pelo
+`swaybg`, e a tela bloqueada vem do `hyprlock` ou do `LockedHint` do logind. GNOME, KDE, Sway
+e X11 não têm suporte próprio: o campo `wallpaper_command` (abaixo) serve de saída.
 
-Requer:
+**Instalação pelo script (Arch, Fedora, Debian/Ubuntu):**
 
-- Python 3.11+ com `tkinter`, para o assistente gráfico (sem ele, o assistente roda no
-  terminal);
-- `omarchy-shell`, `omarchy-hyprland-session-locked` e `hyprctl` (vêm com o Omarchy);
+```
+git clone https://github.com/arthur044/wallpaper-changer.git
+cd wallpaper-changer
+scripts/install-linux.sh
+```
+
+O script confere os pacotes do sistema e **não roda `sudo`**. Se faltar algo, ele mostra o
+comando (`pacman`, `dnf` ou `apt`) com só o que o repositório da distribuição tem, e para.
+Rode o comando e o script de novo. O que a distribuição não tem (por exemplo, o `hyprland` no
+Ubuntu 24.04) aparece numa lista à parte. Depois, ele cria o `.venv`, instala o
+`requirements.txt` e o autostart XDG (`--no-venv` e `--no-autostart` pulam essas partes).
+
+O Hyprland sem Omarchy não roda o autostart XDG. Abra as configurações do app, grupo
+**Hyprland**, e clique em **Set up Hyprland...**. O app grava um arquivo próprio
+(`~/.config/hypr/wallpaper-changer.lua` ou `.conf`) que sobe o daemon do wallpaper e o app no
+login, e acrescenta **uma linha** ao seu `hyprland.lua`/`hyprland.conf` só depois do seu OK,
+com uma cópia do arquivo antes. **Remove integration** tira a linha.
+
+**Instalação à mão.** Requer:
+
+- Hyprland; no Omarchy, nada mais do Hyprland;
+- fora do Omarchy: `awww` (ou `swww`), `hyprpaper` ou `swaybg`, e o `hyprlock`;
+- Python 3.11+ com `venv` e `tkinter`, para o assistente gráfico (sem ele, o assistente roda
+  no terminal);
 - um Secret Service ativo (por exemplo, o gnome-keyring), onde o token fica guardado;
 - `fc-match` (fontconfig), para a fonte do texto;
 - opcionais: `wl-copy` (wl-clipboard), para o **Copy** do compartilhar capa com o Qt fora do
@@ -131,11 +155,12 @@ python -m venv .venv
 
 Não há exe nem pacote: o app roda do clone, com o venv. O "Check for updates" atualiza esse
 clone (`git`) e usa o Python do `.venv`. Para iniciar com a sessão, marque a opção no
-assistente ou rode `.venv/bin/python main.py --install-autostart`.
+assistente ou rode `.venv/bin/python main.py --install-autostart` (e, fora do Omarchy, o
+**Set up Hyprland...**).
 
 O `requirements.txt` instala só o que cada sistema usa: `pywin32` e `winsdk` no Windows,
-`jeepney` (MPRIS) no Linux. O **PySide6-Essentials** (Qt) entra nos dois e ocupa ~211 MB
-instalado.
+`jeepney` (MPRIS e logind) no Linux. O **PySide6-Essentials** (Qt) entra nos dois e ocupa
+~211 MB instalado.
 
 ### Android
 
@@ -168,7 +193,10 @@ configurações:
 
 - **Reprodução:** Pause/Resume, Sync now e Share cover...
 - **Estilo do wallpaper:** fundo, blur, brilho, moldura, cartão de vidro e transição suave.
-- **Tela de bloqueio:** só no Windows. No Omarchy ela já mostra o wallpaper.
+- **Tela de bloqueio:** só no Windows. No Omarchy ela já mostra o wallpaper; com outro backend,
+  ela fica com o fundo dela (no hyprlock, o `path` do background no `hyprlock.conf`).
+- **Hyprland** (só no Linux): status, **Set up Hyprland...**, **Remove integration**, a escolha
+  do backend do wallpaper e o `wallpaper_command`.
 - **Lyrics widget:** Show, Lock position, Always on top (só no Windows) e Reset position.
 - **App:** Check for updates, Re-authenticate, Setup..., Restart e Exit.
 
@@ -222,9 +250,11 @@ A janela de configurações cobre o uso normal. Estes são os campos do arquivo:
 | `art_glow` | `false` | Troca a sombra preta por um brilho na cor mais vibrante da capa |
 | `blur_strength` | `26` | Desfoque do fundo `"blur"`, de 0 (quase nítido) a 100 |
 | `art_frame` | `"none"` | Moldura de vidro: `"none"`, `"single"` ou `"double"`. A capa encolhe para caber, sem mover o texto |
-| `smooth_transition` | `false` | Troca com o fade do sistema: no Windows, o do próprio Windows (se falhar, troca na hora); no Omarchy, a animação do `omarchy-shell` |
+| `smooth_transition` | `false` | Troca com o fade do sistema: no Windows, o do próprio Windows (se falhar, troca na hora); no Omarchy, a animação do `omarchy-shell`; com `awww`/`swww`, um fade de 0,4 s; `hyprpaper` e `swaybg` trocam na hora |
 | `text_card` | `"none"` | Cartão atrás do texto: `"none"` ou `"glass"`. Só com `show_track_info` |
 | `sync_lock_screen` | `false` | Também aplica na tela de bloqueio do Windows (tarefa agendada elevada, UAC uma vez). Sem efeito no Linux |
+| `wallpaper_backend` | `"auto"` | Linux: quem aplica o wallpaper. `"auto"` tenta Omarchy, `awww`/`swww`, `hyprpaper` e `swaybg`; um nome fixo vence até o Omarchy. Lido no início |
+| `wallpaper_command` | `""` | Linux: comando próprio, sem shell; `{path}` vira o arquivo (sem ele, o arquivo vai no fim). Preenchido, vence o `wallpaper_backend`. Ex.: `gsettings set org.gnome.desktop.background picture-uri file://{path}` |
 | `lyrics_widget_enabled` | `false` | Mostra o widget de letra |
 | `lyrics_widget_locked` | `false` | Trava o widget no lugar; os cliques passam por ele |
 | `lyrics_widget_on_top` | `false` | Widget sempre na frente (só Windows; no Hyprland ele sempre fica na frente) |
