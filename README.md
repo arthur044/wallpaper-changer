@@ -118,10 +118,12 @@ para Kotlin, não substituído — trocá-lo por outro muda as cores).
 **Além disso, no Android:** guia de primeiro uso que valida o Client ID e explica a
 Redirect URI; volta a sincronizar sozinho depois de reiniciar o celular, atualizar o app
 ou ter o processo morto; um modo "sem notificação fixa", que dispensa o serviço em
-primeiro plano quando a detecção instantânea está ligada; e **"Compartilhar letra"**, que
+primeiro plano quando a detecção instantânea está ligada; **"Compartilhar letra"**, que
 monta uma imagem 9:16 com a capa e os versos escolhidos da faixa atual, pronta para
-Stories ou WhatsApp. Esse recurso é exclusivo do Android, assim como o widget de letra
-sincronizada é exclusivo do Windows.
+Stories ou WhatsApp; e o **balão de letra**, uma janelinha por cima de qualquer app com a
+linha que está sendo cantada (pede a permissão "Sobrepor a outros apps"). Os dois são
+exclusivos do Android. O widget de letra existe nas duas versões, cada uma com o seu: no PC,
+a janela na área de trabalho; no Android, um widget da tela inicial.
 
 **Requisitos do Spotify, que valem para quem for instalar:**
 
