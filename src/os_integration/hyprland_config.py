@@ -22,7 +22,7 @@ import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -233,11 +233,53 @@ class HyprlandIntegration:
         app_command: Callable[[], Sequence[str]],
         config: Callable[[], Optional[HyprlandConfig]] = find_config,
         now: Callable[[], float] = time.time,
+        settings=None,
+        save: Optional[Callable] = None,
+        process_running: Optional[Callable[[str], bool]] = None,
+        hyprland_running: Optional[Callable[[], bool]] = None,
     ) -> None:
         self._backend = backend
         self._app_command = app_command
         self._config = config
         self._now = now
+        self._settings = settings
+        self._save = save
+        self._process_running = process_running or process_running_by_name
+        self._hyprland_running = hyprland_running or _hyprland_running
+
+    # --- what the group shows ---------------------------------------------------
+
+    def details(self) -> List[str]:
+        """Status lines: Hyprland, the backend in use, its daemon, the config line."""
+        lines = ["Hyprland: running" if self._hyprland_running() else "Hyprland: not detected (no hyprctl or no session)"]
+        name = getattr(self._backend, "name", "none")
+        label = {"none": "none available, the wallpaper won't change", "command": "your command"}.get(name, name)
+        lines.append(f"Wallpaper backend in use: {label}")
+        daemon = getattr(self._backend, "daemon_command", None)
+        if daemon:
+            state = "running" if self._process_running(daemon) else "not running (started on the next change)"
+            lines.append(f"{daemon}: {state}")
+        lines.append(self.status().text)
+        return lines
+
+    def chosen(self) -> Tuple[str, str]:
+        """The saved choice: (wallpaper_backend, wallpaper_command)."""
+        if self._settings is None:
+            return "auto", ""
+        return self._settings.wallpaper_backend, self._settings.wallpaper_command
+
+    def choose(self, backend: str, command: str) -> bool:
+        """Saves a new choice; True when it changed. Read at start, so it takes
+        a restart to be used (the backend in use stays until then)."""
+        if self._settings is None or self._save is None:
+            return False
+        command = command.strip()
+        if (backend, command) == self.chosen():
+            return False
+        self._settings.wallpaper_backend = backend
+        self._settings.wallpaper_command = command
+        self._save(self._settings)
+        return True
 
     @property
     def on_omarchy(self) -> bool:
@@ -253,6 +295,15 @@ class HyprlandIntegration:
         if config is None:
             return IntegrationStatus("No Hyprland config found (~/.config/hypr/hyprland.lua or hyprland.conf).", False, False)
         if is_integrated(config):
+            gone = _missing_path(saved_app_command(config))
+            if gone is not None:
+                # e.g. set up from a worktree since removed: Set up again re-points it here.
+                return IntegrationStatus(
+                    f"Set up, but Hyprland starts {gone}, which no longer exists. "
+                    f"Set up again to start this copy of the app.",
+                    True,
+                    True,
+                )
             return IntegrationStatus(f"Set up: {config.main.name} loads {config.own.name}.", False, True)
         return IntegrationStatus(
             f"Not set up: Hyprland won't start the app or the wallpaper daemon at login. "
@@ -280,7 +331,7 @@ class HyprlandIntegration:
             raise OSError("no Hyprland config found")
         backup = integrate(config, self._commands(), self._now)
         if backup is None:
-            return f"{config.main.name} already loads {config.own.name}; refreshed it."
+            return f"{config.main.name} already loads {config.own.name}; it now starts this copy of the app."
         return f"Done. The copy of {config.main.name} is {backup.name}."
 
     def remove(self) -> str:
@@ -296,3 +347,34 @@ class HyprlandIntegration:
         if self.on_omarchy:
             return
         refresh_on_start(self._config(), getattr(self._backend, "daemon_command", None), self._app_command)
+
+
+def _hyprland_running() -> bool:
+    return bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")) and shutil.which("hyprctl") is not None
+
+
+def process_running_by_name(name: str, proc: Path = Path("/proc")) -> bool:
+    """A process of ours named [name] (its comm, cut to 15 characters)."""
+    wanted = name[:15]
+    uid = os.getuid()
+    try:
+        entries = list(proc.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            if (entry / "comm").read_text().strip() == wanted and entry.stat().st_uid == uid:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _missing_path(argv: Optional[Sequence[str]]) -> Optional[str]:
+    """The first absolute path of [argv] (the interpreter, main.py) that is gone."""
+    for part in argv or ():
+        if part.startswith("/") and not Path(part).exists():
+            return part
+    return None

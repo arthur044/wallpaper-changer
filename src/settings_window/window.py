@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QRadioButton,
@@ -17,13 +18,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.config.settings import Settings
+from src.config.settings import WALLPAPER_BACKEND_CHOICES, Settings
 from src.os_integration import lockscreen
 from src.settings_window.commands import AppCommands, LyricsWidgetControls, MascotControls
 from src.settings_window.style_actions import StyleActions
 
 _BACKGROUNDS = (("solid", "Solid color"), ("mesh", "Mesh gradient"), ("blur", "Blurred art"))
 _FRAMES = (("none", "No frame"), ("single", "Single glass frame"), ("double", "Double glass frame"))
+_WALLPAPER_BACKENDS = {
+    "auto": "Automatic (Omarchy, awww, hyprpaper, swaybg)",
+    "omarchy": "Omarchy",
+    "awww": "awww",
+    "swww": "swww (awww's old name)",
+    "hyprpaper": "hyprpaper",
+    "swaybg": "swaybg",
+}
 _REFRESH_MS = 500  # the tray, the lyrics widget and the updater change things too
 _BLUR_PRESETS = tuple(value for _name, value in StyleActions.BLUR_LEVELS)
 
@@ -162,13 +171,42 @@ class SettingsWindow(QWidget):
         self._hyprland_remove = self._button(row, "Remove integration", self._remove_hyprland)
         row.addStretch(1)
         layout.addLayout(row)
+        # Which backend: read at start, so saving asks for a restart.
+        self._wallpaper_backend = QComboBox()
+        for value in WALLPAPER_BACKEND_CHOICES:
+            self._wallpaper_backend.addItem(_WALLPAPER_BACKENDS.get(value, value), value)
+        layout.addWidget(self._wallpaper_backend)
+        self._wallpaper_command = QLineEdit()
+        self._wallpaper_command.setPlaceholderText("Own command, e.g. swww img {path}  (no shell; wins over the above)")
+        layout.addWidget(self._wallpaper_command)
+        save_row = QHBoxLayout()
+        self._button(save_row, "Save wallpaper backend", self._save_wallpaper_backend)
+        save_row.addStretch(1)
+        layout.addLayout(save_row)
+        backend, command = self._hyprland.chosen()
+        self._wallpaper_backend.setCurrentIndex(max(0, self._wallpaper_backend.findData(backend)))
+        self._wallpaper_command.setText(command)
         self._show_hyprland_status()
         return box
+
+    def _save_wallpaper_backend(self) -> None:
+        changed = self._hyprland.choose(self._wallpaper_backend.currentData(), self._wallpaper_command.text())
+        if not changed:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Wallpaper backend",
+            "Saved. The app picks the backend when it starts: restart it now?",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if answer == QMessageBox.Yes:
+            self._commands.restart()
 
     def _show_hyprland_status(self) -> None:
         # Read on build and after a click, not on every refresh tick: it reads a file.
         status = self._hyprland.status()
-        self._hyprland_status.setText(status.text)
+        self._hyprland_status.setText("\n".join(self._hyprland.details()))
         self._hyprland_set_up.setEnabled(status.can_set_up)
         self._hyprland_remove.setEnabled(status.can_remove)
 
