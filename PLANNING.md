@@ -192,7 +192,7 @@ exceção de paridade, porque o Android não tem bandeja.
 | Peça | Papel |
 |---|---|
 | Menu da bandeja (`TrayApp`) | `Settings...` (também o clique esquerdo no ícone, `default=True`), `Share cover...` (habilitado só com uma faixa no wallpaper, §2.9), `Pause`/`Resume`, o item do mascote (pendente, ver o topo), `Re-authenticate` (visível só com `AppStatus.ERROR`) e `Exit` (desabilitado durante uma atualização) |
-| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso: a tela de bloqueio do Omarchy já mostra o wallpaper), widget de letra (no Linux sem "Always on top", com um aviso, §2.8), Hyprland (só no Linux: status do Hyprland, do backend em uso, do daemon e da linha na config; "Set up Hyprland..." e "Remove integration"; seletor de `wallpaper_backend` e campo `wallpaper_command`, salvos por "Save wallpaper backend", que oferece reiniciar o app; §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
+| `SettingsWindow` (`window.py`) | Grupos: reprodução (Pause, Sync now, Share cover...), estilo do wallpaper, tela de bloqueio (no Linux, só um aviso, por backend: a do Omarchy já mostra o wallpaper; com outro, ela fica com o fundo dela, §2.8), widget de letra (no Linux sem "Always on top", com um aviso, §2.8), Hyprland (só no Linux: status do Hyprland, do backend em uso, do daemon e da linha na config; "Set up Hyprland..." e "Remove integration"; seletor de `wallpaper_backend` e campo `wallpaper_command`, salvos por "Save wallpaper backend", que oferece reiniciar o app; §2.8) e app (versão, Check for updates, Re-authenticate, Setup..., Restart, Exit). Só a thread do Qt. Os controles escrevem por `StyleActions`, `LyricsWidgetControls` e `AppCommands`; um `QTimer` de 0,5 s, **só com a janela visível**, chama `refresh()`, que lê o estado vivo de volta, então mudanças feitas pela bandeja, pelo widget ou pelo updater aparecem na janela |
 | `StyleActions` (`style_actions.py`) | Lógica de estilo (fundo, blur, glow, moldura, cartão de vidro, transição). Sem Qt: altera a mesma `Settings` que o render lê, grava e pede o redesenho. Só age se o valor mudou |
 | `AppCommands` (`commands.py`) | Dataclass congelada de callbacks que a bandeja entrega à janela (`TrayApp.commands()`); as ações lentas (UAC, git, assistente, parada do Poller) rodam em thread própria e voltam na hora |
 | `QtHost.open_settings()` | Abre a janela na thread do Qt, por sinal do `_Bridge` |
@@ -703,7 +703,13 @@ legível conta como **desbloqueada**, com um aviso no log uma vez até voltar a 
 
 **Tela de bloqueio:** `lockscreen.follows_the_wallpaper()` é verdadeiro fora do Windows. Toda
 função do módulo vira no-op (instalar, conferir e desinstalar devolvem sucesso; nunca há
-task). O assistente não mostra a opção, e a janela de configurações mostra só um aviso.
+task). O assistente não mostra a opção, e ele e a janela de configurações mostram só um aviso,
+que depende de `lockscreen.omarchy_shows_the_wallpaper(settings)`: verdadeiro só com a pasta do
+link do Omarchy, `wallpaper_backend` em `auto` ou `omarchy` e `wallpaper_command` vazio (a mesma
+escolha de `linux_backends`). Então o aviso diz que a tela de bloqueio do Omarchy já mostra o
+wallpaper. Senão (outro backend, mesmo no Omarchy, cujo link só o backend do Omarchy move), diz
+que a tela de bloqueio continua com o fundo dela e aponta o `path` do background no
+`hyprlock.conf`.
 
 **Autostart (`autostart.py`):** `--install-autostart` (ou o assistente, "Iniciar com a
 sessão") grava `$XDG_CONFIG_HOME/autostart/SpotifyWallpaperEngine.desktop` (ao lado e

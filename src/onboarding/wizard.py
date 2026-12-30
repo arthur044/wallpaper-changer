@@ -64,6 +64,15 @@ def autostart_label() -> str:
     return "Iniciar junto com o Windows" if sys.platform == "win32" else "Iniciar com a sessão"
 
 
+def _linux_lock_screen_note(settings: Settings) -> str:
+    if lockscreen.omarchy_shows_the_wallpaper(settings):
+        return "A tela de bloqueio do Omarchy já mostra o wallpaper: não há nada a ligar."
+    return (
+        "A tela de bloqueio continua com o fundo dela: o app só troca o da área de trabalho. "
+        "No hyprlock, é o path do background no hyprlock.conf."
+    )
+
+
 def run_wizard(settings: Settings) -> bool:
     """Guided first-run setup. Returns True when the user finished and the app
     can start, False when they cancelled or closed the window. Falls back to a
@@ -196,7 +205,8 @@ class _TkWizard:
         self._paragraph(_STEP_BODIES[OnboardingStep.OPTIONS])
         self._ttk.Checkbutton(self._body, text=autostart_label(), variable=self._autostart_var).pack(anchor="w")
         if lockscreen.follows_the_wallpaper():
-            # Omarchy's lock screen already shows the wallpaper: nothing to offer.
+            # Linux: nothing to turn on; say whether the lock screen follows.
+            self._paragraph(_linux_lock_screen_note(self._settings))
             return
         self._ttk.Checkbutton(
             self._body,

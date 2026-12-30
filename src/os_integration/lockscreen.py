@@ -41,6 +41,23 @@ def follows_the_wallpaper() -> bool:
     return sys.platform != "win32"
 
 
+def omarchy_shows_the_wallpaper(settings) -> bool:
+    """Linux: the lock screen shows the app's wallpaper only on Omarchy with
+    Omarchy as the backend (its lock screen reads the same link). Another
+    backend, chosen or the only one there (awww, hyprpaper, swaybg, a
+    command), leaves the lock screen (hyprlock or another) on its own
+    background. Mirrors the pick in hyprland_wallpaper.linux_backends."""
+    if sys.platform == "win32":
+        return False
+    from src.os_integration import omarchy_wallpaper
+
+    if getattr(settings, "wallpaper_command", "").strip():
+        return False
+    if getattr(settings, "wallpaper_backend", "auto") not in ("auto", "omarchy"):
+        return False
+    return omarchy_wallpaper.background_link().parent.is_dir()
+
+
 def _pending_path_file() -> Path:
     return data_dir() / "lockscreen_pending.json"
 

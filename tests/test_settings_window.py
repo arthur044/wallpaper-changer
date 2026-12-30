@@ -164,6 +164,7 @@ def windows(monkeypatch):
 
 def test_off_windows_the_lock_screen_box_explains_instead_of_offering_a_toggle(app, monkeypatch):
     monkeypatch.setattr(lockscreen.sys, "platform", "linux")
+    monkeypatch.setattr(lockscreen, "omarchy_shows_the_wallpaper", lambda settings: True)
     window, _s, _sv, _r, _l, fake_app = _window(app)
 
     window.refresh()
@@ -499,3 +500,15 @@ def test_the_hyprland_status_lists_the_details(app):
     window = _hyprland_window(_Hyprland())
 
     assert any("Hyprland: running" in label.text() for label in window.findChildren(QLabel))
+
+
+def test_off_omarchy_the_lock_screen_box_says_it_keeps_its_own_background(app, monkeypatch):
+    monkeypatch.setattr(lockscreen.sys, "platform", "linux")
+    monkeypatch.setattr(lockscreen, "omarchy_shows_the_wallpaper", lambda settings: False)
+    window, *_ = _window(app)
+
+    texts = [label.text() for label in window.findChildren(QLabel)]
+
+    assert window._lock_sync is None
+    assert any("keeps its own background" in text and "hyprlock.conf" in text for text in texts)
+    assert not any("already shows the wallpaper" in text for text in texts)

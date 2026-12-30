@@ -37,6 +37,15 @@ _REFRESH_MS = 500  # the tray, the lyrics widget and the updater change things t
 _BLUR_PRESETS = tuple(value for _name, value in StyleActions.BLUR_LEVELS)
 
 
+def _linux_lock_screen_note(settings) -> str:
+    if lockscreen.omarchy_shows_the_wallpaper(settings):
+        return "Omarchy's lock screen already shows the wallpaper: there is nothing to turn on."
+    return (
+        "The lock screen keeps its own background: the app only changes the desktop. "
+        "On hyprlock, that is the background path in hyprlock.conf."
+    )
+
+
 class SettingsWindow(QWidget):
     """The app's settings, in a window that stays open while they change (a
     tray menu closes after every click). Qt thread only. Controls write through
@@ -115,7 +124,7 @@ class SettingsWindow(QWidget):
         box = QGroupBox("Lock screen")
         layout = QVBoxLayout(box)
         if lockscreen.follows_the_wallpaper():
-            note = QLabel("Omarchy's lock screen already shows the wallpaper: there is nothing to turn on.")
+            note = QLabel(_linux_lock_screen_note(self._settings))
             note.setWordWrap(True)
             layout.addWidget(note)
             self._lock_sync = None
