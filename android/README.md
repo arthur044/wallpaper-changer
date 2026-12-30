@@ -65,7 +65,7 @@ por faixa, só com a tela ligada e o widget na tela inicial, e fica apenas em me
 **Balão de letra** (`lyrics_bubble`, desligado por padrão; no Android, o widget de letra
 flutuante, par do widget Qt do desktop) — um balão pequeno por cima de qualquer app, com a
 linha que está sendo cantada, nas cores do tema fixado. Aparece só com a música tocando e o
-celular desbloqueado. Arraste para encostar num lado; tocar abre o app; arrastar até o ✕,
+celular desbloqueado, e some enquanto este app está aberto. Arraste para encostar num lado; tocar abre o app; arrastar até o ✕,
 ou "Ocultar balão" na notificação, esconde até a próxima música. O tamanho (Pequeno, Médio,
 Grande) é o limite de largura e de linhas; a posição (lado e altura) é salva ao soltar.
 Precisa de "Reagir na hora" e da permissão **Sobrepor a outros apps**
