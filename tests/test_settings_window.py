@@ -347,3 +347,113 @@ def test_share_button_follows_can_share_and_opens_the_dialog(app):
     assert button.isEnabled()
     button.click()
     assert shared == [1]
+
+
+class _Hyprland:
+    """The Hyprland group's object, faked: set up or not, and what was done."""
+
+    def __init__(self, integrated=False, can=True):
+        from src.os_integration.hyprland_config import IntegrationStatus
+
+        self.Status = IntegrationStatus
+        self.integrated = integrated
+        self.can = can
+        self.calls = []
+
+    def status(self):
+        if not self.can:
+            return self.Status("Omarchy: nothing to set up.", False, False)
+        if self.integrated:
+            return self.Status("Set up.", False, True)
+        return self.Status("Not set up.", True, False)
+
+    def describe_set_up(self):
+        return "adds one line"
+
+    def set_up(self):
+        self.calls.append("set_up")
+        self.integrated = True
+        return "Done."
+
+    def remove(self):
+        self.calls.append("remove")
+        self.integrated = False
+        return "Removed."
+
+
+def _hyprland_window(hyprland):
+    settings = Settings()
+    style = StyleActions(settings, lambda s: None, lambda: None)
+    return SettingsWindow(settings, style, _Lyrics(), _App().commands(), hyprland=hyprland)
+
+
+def _answer(monkeypatch, answer):
+    from PySide6.QtWidgets import QMessageBox
+
+    asked, told = [], []
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: asked.append(a[2]) or answer)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: told.append(a[2]))
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: told.append(a[2]))
+    return asked, told
+
+
+def test_without_hyprland_there_is_no_hyprland_group(app):
+    window, *_ = _window(app)
+
+    assert not [b for b in window.findChildren(QPushButton) if b.text() == "Set up Hyprland..."]
+
+
+def test_the_users_config_changes_only_after_an_ok(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    hyprland = _Hyprland()
+    window = _hyprland_window(hyprland)
+    asked, _ = _answer(monkeypatch, QMessageBox.Cancel)
+
+    _button(window, "Set up Hyprland...").click()
+
+    assert asked == ["adds one line"], "the prompt says what will change"
+    assert hyprland.calls == []
+
+
+def test_set_up_then_remove_from_the_group(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    hyprland = _Hyprland()
+    window = _hyprland_window(hyprland)
+    _asked, told = _answer(monkeypatch, QMessageBox.Yes)
+    set_up, remove = _button(window, "Set up Hyprland..."), _button(window, "Remove integration")
+    assert set_up.isEnabled() and not remove.isEnabled()
+
+    set_up.click()
+    assert hyprland.calls == ["set_up"] and told == ["Done."]
+    assert remove.isEnabled() and not set_up.isEnabled()
+
+    remove.click()
+    assert hyprland.calls == ["set_up", "remove"]
+    assert set_up.isEnabled()
+
+
+def test_on_omarchy_both_hyprland_buttons_are_off(app):
+    window = _hyprland_window(_Hyprland(can=False))
+
+    assert not _button(window, "Set up Hyprland...").isEnabled()
+    assert not _button(window, "Remove integration").isEnabled()
+    assert any("Omarchy" in label.text() for label in window.findChildren(QLabel))
+
+
+def test_a_failed_set_up_is_shown_not_raised(app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    hyprland = _Hyprland()
+
+    def broken():
+        raise OSError("read-only file system")
+
+    hyprland.set_up = broken
+    window = _hyprland_window(hyprland)
+    _asked, told = _answer(monkeypatch, QMessageBox.Yes)
+
+    _button(window, "Set up Hyprland...").click()
+
+    assert told == ["It did not finish: read-only file system"]
