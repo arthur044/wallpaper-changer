@@ -56,10 +56,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-          cache: pip
+
+      # uv installs the same requirements several times faster than pip, and
+      # keeps its own wheel cache between runs (PySide6 alone is ~200 MB).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
 
       - name: Install
-        run: pip install -r requirements.txt
+        run: uv pip install --system -r requirements.txt
 
       - name: Test
         env:
@@ -89,10 +95,16 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-          cache: pip
+
+      # uv installs the same requirements several times faster than pip, and
+      # keeps its own wheel cache between runs (PySide6 alone is ~200 MB).
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
 
       - name: Install
-        run: pip install -r requirements.txt pyinstaller==6.22.3
+        run: uv pip install --system -r requirements.txt pyinstaller==6.22.3
 
       - name: Build the exe
         run: ./scripts/build-exe.ps1
