@@ -16,3 +16,5 @@ PySide6-Essentials>=6.11.2
 
 # dev / test only
 pytest>=7.4.0
+# Runs the suite on every core (`-n auto`, as CI does): ~35% less wall time here.
+pytest-xdist>=3.6
