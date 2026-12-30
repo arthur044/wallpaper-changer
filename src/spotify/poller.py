@@ -7,6 +7,7 @@ from spotipy import Spotify
 
 from src.config.settings import Settings
 from src.os_integration.smtc import SmtcNowPlaying, SmtcWatcher
+from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 from src.spotify.client import (
     AuthExpiredError,
     NowPlaying,
@@ -95,6 +96,9 @@ class Poller:
         # _resolve_and_cache_album): a guess, so memory-only, never saved.
         self._unverified_albums: Dict[str, Tuple[str, Optional[str]]] = {}
         self._last_render_failed = False
+        # Logged once while the system takes no wallpaper (WallpaperUnavailable),
+        # again only after a wallpaper went through in between.
+        self._wallpaper_unavailable_logged = False
         # Track key whose "still unresolved" state has already been logged.
         # Without it the message below would repeat every poll_interval_seconds
         # for as long as the track plays; with it, a frozen wallpaper leaves
@@ -376,6 +380,17 @@ class Poller:
             # Keep in step with the skip check of render_fn in main.py.
             if now_playing.album_id and now_playing.art_url:
                 self._last_rendered = now_playing
+            self._wallpaper_unavailable_logged = False
+        except WallpaperUnavailable as exc:
+            # Drawn fine, but this system takes no wallpaper from us: not a
+            # broken art link. Counted as drawn, so the song is neither
+            # forgotten (another Web API call) nor drawn again every cycle;
+            # a Force Sync still retries it, e.g. after fixing the setup.
+            self._last_rendered_track_id = now_playing.track_id
+            self._last_rendered = now_playing
+            if not self._wallpaper_unavailable_logged:
+                self._wallpaper_unavailable_logged = True
+                logger.warning("Wallpaper not applied by the system (will retry on next track or Sync now): %s", exc)
         except Exception as exc:  # noqa: BLE001 - a render failure must not kill the polling loop
             self._last_render_failed = True
             logger.exception("Render pipeline failed: %s", exc)

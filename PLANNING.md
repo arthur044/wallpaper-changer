@@ -4,7 +4,7 @@ Documentação técnica do estado atual. Descreve **como o sistema funciona hoje
 foi construído. Uso e instalação estão no [README](README.md) e no
 [README do Android](android/README.md).
 
-Última revisão: 2026-12-30 · base: `main` @ `d08c7fe`. **Pendente:** o mascote do
+Última revisão: 2026-12-30 · base: `main` @ `dfd49d0`. **Pendente:** o mascote do
 desktop (#36, já na `main`) ainda não é descrito neste documento.
 
 ---
@@ -71,7 +71,13 @@ Invariantes nas duas plataformas:
 - Um 429 bloqueia **todas** as chamadas à API até o `Retry-After`, inclusive as forçadas.
 - Falhas de rede usam backoff exponencial de 5 s, dobrando, com teto de 300 s.
 - Se a arte salva falha ao desenhar, a faixa é esquecida do índice **uma vez**, para o link
-  ser buscado de novo.
+  ser buscado de novo. Isso não vale quando o sistema recusa o wallpaper
+  (`WallpaperUnavailable`, ex.: Linux sem Omarchy). Nesse caso, a faixa conta como desenhada:
+  não é esquecida nem redesenhada a cada ciclo, e o aviso vai ao log uma vez (de novo só
+  depois de um wallpaper aplicado). Um Sync now tenta de novo. No Windows, um
+  `SystemParametersInfoW` recusado deixa o wallpaper velho até a próxima faixa ou o Sync now.
+  A atualização da tela de bloqueio (`lockscreen.request_update`, que roda depois do
+  `set_wallpaper`) também fica para depois.
 
 ### 2.2 Desktop: componentes e threads
 
@@ -633,7 +639,9 @@ dependem de comandos e caminhos dele (§5.2). A escolha das peças está em §2.
 **Wallpaper (`omarchy_wallpaper.set_wallpaper`):**
 
 1. Exige a pasta do link (`~/.local/state/omarchy/current/`, montada a partir de `$HOME`,
-   como o Omarchy faz) e o arquivo. Faltando um dos dois, levanta `OSError` e o render falha.
+   como o Omarchy faz) e o arquivo. Sem a pasta, levanta `WallpaperUnavailable` (um
+   `OSError`; o poller não esquece a faixa, §2.1). Sem o arquivo, levanta `OSError` e o
+   render falha.
 2. Troca o link `~/.local/state/omarchy/current/background` por um link novo renomeado por
    cima (`os.replace`): nunca há um momento sem fundo.
 3. Avisa o shell: `omarchy-shell background setInstant <arquivo>`, ou `set` com
@@ -1170,7 +1178,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 - **Desktop no Linux (#21–#31):**
   - **só Omarchy (Hyprland).** Precisa do link `~/.local/state/omarchy/current/background`, do
     `omarchy-shell`, do `omarchy-hyprland-session-locked` e do `hyprctl`. Em outra
-    distribuição ou compositor: o render falha ao aplicar (`OSError`: pasta do link ausente),
+    distribuição ou compositor: o wallpaper não é aplicado (`WallpaperUnavailable`: pasta do
+    link ausente; loga uma vez e não esquece a faixa),
     a resolução cai em `fallback_resolution`, a checagem de bloqueio conta como desbloqueada e
     o widget fica com a posição que o compositor der (sem regra do Hyprland). Não há camada
     genérica (por exemplo, outro setter de wallpaper);
@@ -1231,8 +1240,8 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
     buscas no LRCLIB.
 - **Balão de letra (§2.7):**
   - some enquanto a tela do próprio app está visível (entre `onStart` e `onStop` da
-    `MainActivity`), para não cobrir os interruptores dele; decidido em 2026-12-30. Falta
-    conferir no A71;
+    `MainActivity`), para não cobrir os interruptores dele; decidido em 2026-12-30 e conferido
+    no A71 pelo usuário no mesmo dia (#49): some com o app aberto e volta ao sair;
   - se a One UI mata o processo em horas com o balão na tela: não medido. Bateria: não medida;
   - a permissão "Sobrepor a outros apps" é restrita na Play Store; o app é distribuído pelo
     GitHub Releases;
@@ -1247,12 +1256,11 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 
 1. **Tema fixado e widgets no A71** (§2.7, §5.2): testar o bloco do tema à mão, medir a
    bateria do widget de letra em horas e rodar os instrumentados no HEAD.
-2. **Balão de letra:** conferir no A71 que ele some com o app aberto e volta ao sair (#49, §5.2).
-3. **Compartilhar capa** (#37, §5.2): rodar os instrumentados no A71 e testar copiar e colar
+2. **Compartilhar capa** (#37, §5.2): rodar os instrumentados no A71 e testar copiar e colar
    à mão no Hyprland e no Windows.
-4. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
+3. **Medir o cache da arte original no A71** (#19, §5.2). Os instrumentados já passaram no
    aparelho.
-5. **Documentar o mascote** (#36) neste documento.
+4. **Documentar o mascote** (#36) neste documento.
 
 Entregues: o port do desktop para Linux (Omarchy/Hyprland, #21–#31, mergeado em
 2026-10-23); "Compartilhar letra" com a música pausada (#18) e o cache em disco da arte

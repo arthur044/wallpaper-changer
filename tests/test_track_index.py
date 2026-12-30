@@ -3,6 +3,7 @@ import json
 from src.config.settings import Settings
 from src.os_integration.smtc import SmtcNowPlaying
 from src.spotify import poller as poller_module
+from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 from src.spotify.client import NowPlaying
 from src.spotify.poller import Poller
 from src.spotify.track_index import TrackAlbumStore
@@ -163,6 +164,48 @@ def test_a_song_that_draws_again_can_be_forgotten_again_later(monkeypatch, tmp_p
     poller._run_one_cycle()  # fails again
 
     assert store.get("angra::rebirth") is None
+
+
+def test_a_system_that_takes_no_wallpaper_does_not_forget_the_song(monkeypatch, tmp_path):
+    # Linux without Omarchy: the art is fine, only setting it fails. Forgetting
+    # the song would cost a Web API call for every song and fix nothing.
+    store = TrackAlbumStore(tmp_path / "track_index.json")
+    store["angra::rebirth"] = ("rebirth", "http://cdn/rebirth.jpg")
+    draws = []
+
+    def unavailable(np):
+        draws.append(np)
+        raise WallpaperUnavailable("no Omarchy")
+
+    poller, calls = _poller(monkeypatch, store, unavailable)
+    poller._run_one_cycle()
+    poller._last_web_api_at = -1e9
+    poller._run_one_cycle()
+
+    assert calls == [], "no lookup: the song was never forgotten"
+    assert store.get("angra::rebirth") == ("rebirth", "http://cdn/rebirth.jpg")
+    assert len(draws) == 1, "the same song is not drawn again every cycle"
+
+
+def test_a_system_that_takes_no_wallpaper_is_logged_once(monkeypatch, tmp_path, caplog):
+    store = TrackAlbumStore(tmp_path / "track_index.json")
+    store["angra::rebirth"] = ("rebirth", "http://cdn/rebirth.jpg")
+    store["angra::nova era"] = ("rebirth", "http://cdn/rebirth.jpg")
+
+    def unavailable(np):
+        raise WallpaperUnavailable("no Omarchy")
+
+    poller, _ = _poller(monkeypatch, store, unavailable)
+    with caplog.at_level("WARNING"):
+        poller._run_one_cycle()
+        poller._smtc.snapshot = SmtcNowPlaying(
+            title="Nova Era", artist="Angra", album_title="?", album_artist="Angra", is_playing=True
+        )
+        poller._run_one_cycle()
+
+    lines = [r for r in caplog.records if "Wallpaper not applied" in r.getMessage()]
+    assert len(lines) == 1
+    assert not [r for r in caplog.records if "Render pipeline failed" in r.getMessage()]
 
 
 def test_an_album_used_despite_a_title_mismatch_is_not_saved(monkeypatch, tmp_path):

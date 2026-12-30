@@ -6,6 +6,7 @@ import pytest
 
 from src.config import paths
 from src.os_integration import omarchy_wallpaper
+from src.os_integration.wallpaper_unavailable import WallpaperUnavailable
 
 # Omarchy is Linux, and symlinks on Windows need Developer Mode or admin.
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="Omarchy backend: Linux only")
@@ -96,7 +97,9 @@ def test_without_omarchy_nothing_is_touched_and_it_fails(home):
     (home / ".local" / "state" / "omarchy" / "current").rmdir()
     shell = Shell()
 
-    with pytest.raises(OSError, match="Omarchy"):
+    # WallpaperUnavailable, not a plain OSError: the poller must not take it
+    # for a broken art link and forget the song.
+    with pytest.raises(WallpaperUnavailable, match="Omarchy"):
         omarchy_wallpaper.set_wallpaper(_wallpaper(), run=shell)
 
     assert shell.calls == []
