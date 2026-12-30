@@ -798,7 +798,7 @@ inputs = BASE_RENDER_VERSION | W | H | art_size_pct | corner_radius | shadow_blu
 | Oculto pelo usuário só até a próxima faixa | Esconder é uma escolha do momento; desligar de vez é o interruptor |
 | Notificação própria do balão só no modo local | Com o serviço, a notificação do sync já leva "Ocultar balão". Sem ela, não haveria como esconder o balão além do ✕ |
 | CI: testes e build em jobs paralelos; o publish precisa dos dois | Em um job só, testes e build rodavam em sequência. Nada sai publicado com teste falhando |
-| CI Android: job `changes` em vez de `paths-ignore`, e um job final `debug` | A proteção da `main` exige o check `debug`; um workflow que não roda não informa nada e trava o merge. Assim um push só de desktop/docs pula o build e o `debug` passa |
+| CI Android: job `changes` em vez de `paths-ignore`, e um job final `debug` | A proteção da `main` exige o check `debug`; um workflow que não roda não informa nada e trava o merge. Assim uma branch só de desktop/docs pula o build e o `debug` passa |
 | CI desktop: `uv` no lugar do `pip`; smoke test por polling do log | O `uv` instala os mesmos requisitos mais rápido e guarda o cache de wheels entre execuções. O app termina de subir quando abre o login do Spotify; esperar 25 s fixos era desperdício |
 | CI desktop também no Linux | O app roda no Linux desde #21–#31, mas só o Windows rodava a suíte: uma quebra só do Linux chegava à `main` sem aviso |
 
@@ -997,8 +997,9 @@ A chave de assinatura e o `keystore.properties` ficam fora do repositório. **Se
 
 **`debug.yml` em detalhe:**
 
-- `changes` compara o push com o `before` (branch nova ou manual: com o merge-base da
-  `main`). Se só mudaram `main.py`, `requirements.txt`, `pytest.ini`, `src/`, `tests/`,
+- `changes` compara a branch inteira com o merge-base da `main` (#47: comparar só com o
+  push anterior deixava passar sem build uma mudança Android cuja execução foi cancelada
+  por um push seguinte só de docs). Manual sempre gera o APK. Se só mudaram `main.py`, `requirements.txt`, `pytest.ini`, `src/`, `tests/`,
   `scripts/`, `docs/`, `*.md` ou os workflows `windows.yml`, `linux.yml` e
   `debug-cleanup.yml`, `check`, `build` e `publish` são pulados: o APK seria o mesmo, e a
   branch fica sem pré-release `debug-<branch>` nova. Manual sempre gera APK.
