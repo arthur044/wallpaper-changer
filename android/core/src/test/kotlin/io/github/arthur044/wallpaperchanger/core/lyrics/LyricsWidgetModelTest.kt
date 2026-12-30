@@ -35,16 +35,13 @@ class LyricsWidgetModelTest {
     }
 
     @Test
-    fun `a next line stamped at or past the track's end is never scheduled`() {
+    fun `a next line stamped at or past the track's end is never scheduled, one before it still is`() {
         // The position stops at the length: without this the delay would stay at the floor until the end.
         val ending = playing(11_000).copy(durationMs = 11_500)
         assertEquals(LyricsWidgetFrame(LyricsWidgetView.Lines("", "Three"), null), frame(ending))
         assertEquals(null, frame(playing(11_000).copy(durationMs = 12_000)).nextUpdateInMs)
         assertEquals(null, frame(playing(9_000).copy(durationMs = 9_000), nowMs = 5_000).nextUpdateInMs)
-    }
-
-    @Test
-    fun `a next line before the end is still scheduled when the length is known`() {
+        // Positive control: a next line before the end is still scheduled when the length is known.
         assertEquals(1_000L, frame(playing(11_000).copy(durationMs = 200_000)).nextUpdateInMs)
     }
 
@@ -107,6 +104,13 @@ class LyricsWidgetModelTest {
         fail = false
         assertEquals(found, cache.load(key, query)) // back to the first: tried again
         assertEquals(3, calls)
+
+        // The failure is still remembered for the other track; turning the screen on allows one more try.
+        assertEquals(SyncedLyricsState.Failed, cache.load("rush::yyz", query))
+        assertEquals(3, calls)
+        cache.allowRetry()
+        assertEquals(found, cache.load("rush::yyz", query))
+        assertEquals(4, calls)
     }
 
     @Test
@@ -147,18 +151,6 @@ class LyricsWidgetModelTest {
         val cache = SyncedLyricsCache({ error("bug") }, backgroundScope)
 
         assertEquals(SyncedLyricsState.Failed, cache.load(key, query))
-    }
-
-    @Test
-    fun `turning the screen on allows one more try`() = runTest {
-        var calls = 0
-        val cache = SyncedLyricsCache({ calls++; throw LyricsUnavailableException("offline") }, backgroundScope)
-        cache.load(key, query)
-
-        cache.allowRetry()
-        cache.load(key, query)
-
-        assertEquals(2, calls)
     }
 
     @Test

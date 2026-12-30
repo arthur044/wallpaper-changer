@@ -16,19 +16,11 @@ class DecideTest {
         )
 
     @Test
-    fun `idle when nothing is playing`() {
-        assertEquals(PollDecision.IDLE, decide(null, lastRenderedTrackId = null))
-    }
-
-    @Test
-    fun `idle when paused`() {
-        assertEquals(PollDecision.IDLE, decide(playing(isPlaying = false), lastRenderedTrackId = null))
-    }
-
-    @Test
-    fun `idle when the album is unknown`() {
+    fun `idle when nothing is playing, paused, or the album is unknown`() {
+        assertEquals(PollDecision.IDLE, decide(null, lastRenderedTrackId = null), "nothing playing")
+        assertEquals(PollDecision.IDLE, decide(playing(isPlaying = false), lastRenderedTrackId = null), "paused")
         // Without an album id there is no base art to render or cache.
-        assertEquals(PollDecision.IDLE, decide(playing(albumId = null), lastRenderedTrackId = null))
+        assertEquals(PollDecision.IDLE, decide(playing(albumId = null), lastRenderedTrackId = null), "album unknown")
     }
 
     @Test

@@ -32,9 +32,13 @@ class LyricsSlotTest {
     }
 
     @Test
-    fun `another track drops the kept answer`() = runTest {
+    fun `another track drops the kept answer, the same track keeps it`() = runTest {
         source.answer = { words }
         slot.lyricsFor(airbag)
+
+        // Same track showing again: the answer stays.
+        slot.onTrack("t1")
+        assertEquals(words, slot.peek("t1"))
 
         slot.onTrack("t2")
         assertNull(slot.peek("t1"))
@@ -43,16 +47,6 @@ class LyricsSlotTest {
         slot.lyricsFor(lucky)
         slot.lyricsFor(airbag)
         assertEquals(3, source.calls)
-    }
-
-    @Test
-    fun `the same track showing again keeps the answer`() = runTest {
-        source.answer = { words }
-        slot.lyricsFor(airbag)
-
-        slot.onTrack("t1")
-
-        assertEquals(words, slot.peek("t1"))
     }
 
     @Test

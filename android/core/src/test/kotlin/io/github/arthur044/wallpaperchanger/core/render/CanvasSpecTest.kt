@@ -6,20 +6,19 @@ import org.junit.jupiter.api.Test
 
 class CanvasSpecTest {
     @Test
-    fun `insets bigger than the screen fall back to the whole canvas`() {
+    fun `insets bigger than the screen fall back to the whole canvas, on a phone and on a large screen`() {
         // A device reporting nonsense must not yield an empty or inverted safe
         // area: the layout would then have nowhere to put the art.
-        val spec = canvasSpec(ScreenMetrics(1080, 2400, 2.625f, 411, Insets(900, 1500, 900, 1500)))
+        val cases = listOf(
+            "phone" to ScreenMetrics(1080, 2400, 2.625f, 411, Insets(900, 1500, 900, 1500)),
+            "large screen" to ScreenMetrics(2560, 1600, 2f, 800, Insets(0, 1400, 0, 1400)),
+        )
+        for ((name, metrics) in cases) {
+            val spec = canvasSpec(metrics)
 
-        assertEquals(PixelRect(0, 0, spec.canvasWidth, spec.canvasHeight), spec.safeArea)
-        assertTrue(spec.safeArea.width > 0 && spec.safeArea.height > 0)
-    }
-
-    @Test
-    fun `absurd insets on a large screen also fall back`() {
-        val spec = canvasSpec(ScreenMetrics(2560, 1600, 2f, 800, Insets(0, 1400, 0, 1400)))
-
-        assertEquals(PixelRect(0, 0, spec.canvasWidth, spec.canvasHeight), spec.safeArea)
+            assertEquals(PixelRect(0, 0, spec.canvasWidth, spec.canvasHeight), spec.safeArea, name)
+            assertTrue(spec.safeArea.width > 0 && spec.safeArea.height > 0, name)
+        }
     }
 
     @Test

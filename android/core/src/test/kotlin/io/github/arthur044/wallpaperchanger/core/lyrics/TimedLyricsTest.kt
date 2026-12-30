@@ -77,6 +77,8 @@ class TimedLyricsTest {
             59999L to 1, 60000L to 1, 60100L to 2, 119_999L to 2, 120_123L to 3, 1_000_000_000L to 3,
         )
         expected.forEach { (position, line) -> assertEquals(line, currentLine(timeline, position), "at $position ms") }
+        // No lines, no current line.
+        assertNull(currentLine(emptyList(), 1000))
     }
 
     @Test
@@ -84,10 +86,5 @@ class TimedLyricsTest {
         val timeline = parseLrc("[00:05.00]one\n[00:05.00]two\n[00:01.00][00:05.00]three")
         val expected = listOf(999L to null, 1000L to 0, 4999L to 0, 5000L to 3, 5001L to 3)
         expected.forEach { (position, line) -> assertEquals(line, currentLine(timeline, position), "at $position ms") }
-    }
-
-    @Test
-    fun `no lines, no current line (from Python)`() {
-        assertNull(currentLine(emptyList(), 1000))
     }
 }

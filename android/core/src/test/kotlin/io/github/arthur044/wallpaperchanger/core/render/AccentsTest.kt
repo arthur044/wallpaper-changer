@@ -39,10 +39,16 @@ class AccentsTest {
     }
 
     @Test
-    fun `glow lifted off a dark fill stands out from it`() {
-        val background = Rgb(12, 12, 14)
-        val glow = pickGlowColor(listOf(Rgb(12, 12, 14), Rgb(20, 18, 22)), background)
-        assertTrue(distance(glow, background) >= 80, "$glow")
+    fun `glow stands out from the fill, lifted off a dark one or with no palette`() {
+        val cases = listOf(
+            "dark fill" to (listOf(Rgb(12, 12, 14), Rgb(20, 18, 22)) to Rgb(12, 12, 14)),
+            "no palette" to (emptyList<Rgb>() to Rgb(30, 30, 30)),
+        )
+        for ((case, input) in cases) {
+            val (palette, background) = input
+            val glow = pickGlowColor(palette, background)
+            assertTrue(distance(glow, background) >= 80, "$case: $glow")
+        }
     }
 
     @Test
@@ -51,11 +57,6 @@ class AccentsTest {
         val glow = pickGlowColor(listOf(background), background)
         assertTrue(distance(glow, background) >= 80, "$glow")
         assertTrue(glow.r + glow.g + glow.b < background.r + background.g + background.b)
-    }
-
-    @Test
-    fun `glow without a palette still differs from the fill`() {
-        assertTrue(distance(pickGlowColor(emptyList(), Rgb(30, 30, 30)), Rgb(30, 30, 30)) >= 80)
     }
 
     // Expected values computed by the desktop's color_extractor.pick_glow_color,

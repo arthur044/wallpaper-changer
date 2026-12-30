@@ -8,7 +8,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class SettingsTest {
     @Test
-    fun `defaults match the desktop settings_py`() {
+    fun `defaults match the desktop settings_py, android-only ones are off or neutral`() {
         val s = Settings()
         assertEquals("", s.clientId)
         assertEquals(25.seconds, s.webApiPollInterval)
@@ -17,20 +17,14 @@ class SettingsTest {
         assertEquals(24, s.shadowBlurRadius)
         assertTrue(s.showTrackInfo)
         assertFalse(s.syncLockScreen)
-    }
 
-    @Test
-    fun `android-only defaults are off or neutral`() {
-        val s = Settings()
+        // Android-only defaults are off or neutral.
         assertFalse(s.paused)
         // Opt-in: needs notification access, which onboarding treats as optional.
         assertFalse(s.useMediaSession)
         assertEquals(0.0, s.artOffsetYPct)
-    }
 
-    @Test
-    fun `background styles default to the original look`() {
-        val s = Settings()
+        // Background styles default to the original look.
         assertEquals(BackgroundStyle.SOLID, s.backgroundStyle)
         assertFalse(s.artGlow)
         assertEquals(TextCard.NONE, s.textCard)
@@ -46,13 +40,14 @@ class SettingsTest {
     }
 
     @Test
-    fun `sanitized clamps out-of-range values field by field`() {
+    fun `sanitized clamps out-of-range values field by field, blur strength included`() {
         val s = Settings(
             webApiPollIntervalSeconds = 1.0,
             artSizePct = 5.0,
             cornerRadius = -3,
             shadowBlurRadius = 10_000,
             artOffsetYPct = -2.0,
+            blurStrength = 250,
         ).sanitized()
 
         // Below 10s the Web API poll starts tripping Spotify's rate limit.
@@ -61,11 +56,8 @@ class SettingsTest {
         assertEquals(0, s.cornerRadius)
         assertEquals(Settings.BLUR_RADIUS_RANGE.last, s.shadowBlurRadius)
         assertEquals(Settings.ART_OFFSET_Y_PCT_RANGE.start, s.artOffsetYPct)
-    }
-
-    @Test
-    fun `sanitized keeps the blur strength within 0 and 100`() {
-        assertEquals(100, Settings(blurStrength = 250).sanitized().blurStrength)
+        // The blur strength stays within 0 and 100.
+        assertEquals(100, s.blurStrength)
         assertEquals(0, Settings(blurStrength = -5).sanitized().blurStrength)
         assertEquals(60, Settings(blurStrength = 60).sanitized().blurStrength)
     }

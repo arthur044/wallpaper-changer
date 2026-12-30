@@ -69,18 +69,15 @@ class SettingsSerializerTest {
     }
 
     @Test
-    fun `reads the desktop's background style values`() = runTest {
+    fun `reads the desktop's background style, glow, card, blurred background and frame values`() = runTest {
         val s = decode("""{"background_style": "mesh", "art_glow": true, "text_card": "glass"}""")
         assertEquals(BackgroundStyle.MESH, s.backgroundStyle)
         assertTrue(s.artGlow)
         assertEquals(TextCard.GLASS, s.textCard)
-    }
 
-    @Test
-    fun `reads the desktop's blurred background and frame values`() = runTest {
-        val s = decode("""{"background_style": "blur", "art_frame": "single"}""")
-        assertEquals(BackgroundStyle.BLUR, s.backgroundStyle)
-        assertEquals(ArtFrame.SINGLE, s.artFrame)
+        val blurred = decode("""{"background_style": "blur", "art_frame": "single"}""")
+        assertEquals(BackgroundStyle.BLUR, blurred.backgroundStyle)
+        assertEquals(ArtFrame.SINGLE, blurred.artFrame)
     }
 
     @Test

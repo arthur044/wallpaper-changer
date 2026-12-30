@@ -11,13 +11,15 @@ import org.junit.jupiter.api.Test
 class ColorThiefTest {
 
     @Test
-    fun `light cover with a dark subject picks the light background`() {
+    fun `light cover with a dark subject picks the light background, also as the dominant color`() {
         assertPalette(cover(), 5, 4, "(229, 204, 194), (33, 36, 59), (32, 23, 59), (229, 218, 196), (229, 218, 180)")
         assertPalette(
             cover(), 10, 1,
             "(229, 204, 194), (32, 36, 59), (32, 23, 59), (229, 219, 180), (223, 219, 195), " +
                 "(212, 219, 196), (236, 218, 195), (244, 218, 197), (227, 218, 212)",
         )
+        // The dominant color is the first palette entry at the desktop's quality.
+        assertEquals(Rgb(229, 204, 194), ColorThief.dominantColor(cover()))
     }
 
     @Test
@@ -54,11 +56,6 @@ class ColorThiefTest {
     fun `a solid color comes back as its histogram cell center`() {
         assertPalette(solid(), 5, 4, "(204, 28, 28), (208, 28, 28), (208, 28, 28), (208, 28, 28), (208, 28, 28)")
         assertEquals(Rgb(204, 28, 28), ColorThief.dominantColor(solid()))
-    }
-
-    @Test
-    fun `dominant color is the first palette entry at the desktop's quality`() {
-        assertEquals(Rgb(229, 204, 194), ColorThief.dominantColor(cover()))
     }
 
     @Test

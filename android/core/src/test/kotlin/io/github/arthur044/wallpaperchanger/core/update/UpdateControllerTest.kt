@@ -111,16 +111,6 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `nothing published yet says so`() = runTest {
-        val c = controller()
-
-        c.update()
-        runCurrent()
-
-        assertEquals(UpdatePhase.NoBuild, c.state.value.phase)
-    }
-
-    @Test
     fun `errors become specific failures`() = runTest {
         val cases = listOf(
             UpdateRateLimitedException(Instant.ofEpochSecond(10)) to UpdateFailure.RateLimited(Instant.ofEpochSecond(10)),
@@ -268,14 +258,17 @@ class UpdateControllerTest {
     }
 
     @Test
-    fun `debug with no branch builds at all says there's nothing`() = runTest {
-        val c = controller(UpdateChannel.DEBUG, branch = "ci/android-spike")
+    fun `nothing published yet says so, on the release channel and on debug with no branch builds at all`() = runTest {
+        val release = controller()
+        val debug = controller(UpdateChannel.DEBUG, branch = "ci/android-spike")
 
-        c.update()
-        runCurrent()
+        for ((case, c) in listOf("release" to release, "debug" to debug)) {
+            c.update()
+            runCurrent()
 
-        assertEquals(UpdatePhase.NoBuild, c.state.value.phase)
-        assertEquals(null, c.state.value.selectedBranch)
+            assertEquals(UpdatePhase.NoBuild, c.state.value.phase, case)
+        }
+        assertEquals(null, debug.state.value.selectedBranch)
     }
 
     private companion object {
