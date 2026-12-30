@@ -238,6 +238,27 @@ def test_the_layer_is_set_on_windows_itself_whenever_the_window_shows(monkeypatc
     host.toggle_widget()
 
 
+# Regression, as a pair run in file order: a host an earlier test left on kept
+# ticking and showed its window in the layer test above, which then saw that
+# window's layer (2 failures in 5 runs of the suite). conftest switches every
+# host off when its test ends.
+_left_on = []
+
+
+def test_a_host_left_on_by_a_test(host):
+    host.toggle_widget()
+    QApplication.processEvents()
+    assert host._timer.isActive()
+    _left_on.append(host)
+
+
+def test_stops_ticking_once_that_test_ends():
+    assert _left_on, "runs right after test_a_host_left_on_by_a_test"
+    left = _left_on.pop()
+    assert not left._timer.isActive()
+    assert not left._window.isVisible()
+
+
 def test_the_window_takes_the_album_color_darkened_for_contrast():
     from src.lyrics_widget.colors import TintHolder, widget_background
 
